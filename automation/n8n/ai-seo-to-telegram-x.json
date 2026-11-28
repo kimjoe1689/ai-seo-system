@@ -1,0 +1,191 @@
+{
+  "name": "AI SEO → Telegram + X",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AI SEO → Telegram / X\n\n1. 后台站点 `webhook_url` 填 `https://<n8n 域名>/webhook/ai-seo-publish`（调试时用 `/webhook-test/...` 并点 *Listen for test event*）。\n2. 替换 **Telegram** 与 **X (Twitter)** 节点的凭证；Telegram 群 / 频道 ID 读环境变量 `TELEGRAM_CHAT_ID`（`-100` 开头）。\n3. 后台点「发送测试」：Telegram 会收到 `🧪 [TEST]` 消息；测试消息不会发推。\n4. 只有 `target_market = global` 且 `x_thread` 非空的真实文章才会发推。\n\n⚠️ X 免费档位每 24 小时只能发十几条（以 Developer Portal 为准），新号建议每天 ≤ 5 条、间隔 ≥ 2 小时。",
+        "height": 400,
+        "width": 460
+      },
+      "id": "5f6b1d1e-8a43-4a0e-9d0a-1c7b2f3e4a01",
+      "name": "说明 / README",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-520, 120]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-seo-publish",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "0d6e5c0a-3b8f-4c55-9a5e-6f1d2b7c8e02",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 300],
+      "webhookId": "7c1f9a52-2d4e-4b6f-8a3c-5e9d0b1a2f03"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ Array.from(($json.body.test ? '🧪 [TEST] ' : '') + ($json.body.site.target_market === 'cn' ? '📢 新文章发布｜' : '📢 New article | ') + $json.body.site.name + '\\n\\n' + $json.body.article.title + '\\n🔗 ' + $json.body.article.url + '\\n\\n' + ($json.body.site.target_market === 'cn' ? '📕 小红书\\n' + ($json.body.social_snippets.xiaohongshu || '（未生成）') + '\\n\\n🎬 抖音 / 视频号口播\\n' + ($json.body.social_snippets.douyin_script || '（未生成）') + '\\n\\n📝 知乎 / 百家号\\n' + ($json.body.social_snippets.zhihu_baijia || '（未生成）') : '🎬 Shorts / TikTok\\n' + ($json.body.social_snippets.shorts_script || '(not generated)') + '\\n\\n🧵 X thread\\n' + ($json.body.social_snippets.x_thread || []).join('\\n\\n') + '\\n\\n👽 Reddit\\n' + ($json.body.social_snippets.reddit_post || '(not generated)'))).slice(0, 3000).join('') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": false
+        }
+      },
+      "id": "a3b4c5d6-7e8f-4a1b-9c2d-3e4f5a6b7c04",
+      "name": "Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [240, 300],
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_CREDENTIAL",
+          "name": "Telegram Bot (replace me)"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "纯文本消息（不设 parse_mode，无需转义）。超过 Telegram 4096 字上限的部分会被截断。发送失败不影响后续发推。",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d05",
+              "leftValue": "={{ $('Webhook').first().json.body.site.target_market }}",
+              "rightValue": "global",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e06",
+              "leftValue": "={{ $('Webhook').first().json.body.social_snippets.x_thread }}",
+              "rightValue": "",
+              "operator": {
+                "type": "array",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "d3e4f5a6-b7c8-4d9e-8f1a-2b3c4d5e6f07",
+              "leftValue": "={{ $('Webhook').first().json.body.test === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e4f5a6b7-c8d9-4e0f-9a2b-3c4d5e6f7a08",
+      "name": "IF Global + X thread",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "notes": "global 市场 + x_thread 非空 + 非测试消息（后台「发送测试」不会触发发推）。"
+    },
+    {
+      "parameters": {
+        "jsCode": "// First tweet = x_thread[0] (truncated) + article URL, within X's 280 weighted characters.\n// X counts every URL as 23 characters (t.co) and CJK / emoji as 2.\nconst body = $('Webhook').first().json.body;\nconst url = body.article.url;\nconst thread = body.social_snippets.x_thread || [];\nconst LIMIT = 280;\nconst URL_WEIGHT = 23;\n\nconst weight = (ch) => {\n  const cp = ch.codePointAt(0);\n  if (cp <= 0x10ff || (cp >= 0x2000 && cp <= 0x200d) || (cp >= 0x2010 && cp <= 0x201f) || (cp >= 0x2032 && cp <= 0x2037)) return 1;\n  return 2;\n};\n\n// The link is appended exactly once at the end, so strip URLs from the snippet.\nlet text = String(thread[0] || body.article.title || '')\n  .replace(/https?:\\/\\/\\S+/g, '')\n  .replace(/[ \\t]+$/gm, '')\n  .trim();\n\nconst budget = LIMIT - URL_WEIGHT - 1; // 1 = newline before the link\nlet total = 0;\nfor (const ch of text) total += weight(ch);\nif (total > budget) {\n  let used = 0;\n  let out = '';\n  for (const ch of text) {\n    const w = weight(ch);\n    if (used + w > budget - 2) break; // keep room for the ellipsis (weight 2)\n    out += ch;\n    used += w;\n  }\n  text = out.trimEnd() + '…';\n}\n\nreturn [{ json: { text: text ? `${text}\\n${url}` : url, article_id: body.article.id, article_url: url, site: body.site.domain } }];"
+      },
+      "id": "f5a6b7c8-d9e0-4f1a-8b3c-4d5e6f7a8b09",
+      "name": "Code Build tweet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 200]
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.text }}",
+        "additionalFields": {}
+      },
+      "id": "a6b7c8d9-e0f1-4a2b-9c4d-5e6f7a8b9c10",
+      "name": "X (Twitter)",
+      "type": "n8n-nodes-base.twitter",
+      "typeVersion": 2,
+      "position": [960, 200],
+      "credentials": {
+        "twitterOAuth2Api": {
+          "id": "REPLACE_WITH_X_OAUTH2_CREDENTIAL",
+          "name": "X OAuth2 (replace me)"
+        }
+      },
+      "retryOnFail": false,
+      "notes": "限流：X Free 档位 POST /2/tweets 每 24 小时仅十几条（以 Developer Portal 显示为准），429 时不要自动重试。新号建议每天 ≤ 5 条、间隔 ≥ 2 小时，避免短时间重复链接被判定为垃圾内容。",
+      "notesInFlow": true
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram": {
+      "main": [
+        [
+          {
+            "node": "IF Global + X thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Global + X thread": {
+      "main": [
+        [
+          {
+            "node": "Code Build tweet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Code Build tweet": {
+      "main": [
+        [
+          {
+            "node": "X (Twitter)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

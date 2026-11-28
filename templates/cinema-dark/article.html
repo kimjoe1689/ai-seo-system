@@ -1,0 +1,119 @@
+{{define "styles"}}
+    .screen{position:relative;overflow:hidden;background:linear-gradient(115deg,hsl(var(--h) 60% 20%),#09090b 75%);border-bottom:1px solid var(--line)}
+    .screen__backdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.28;filter:blur(2px)}
+    .screen__inner{position:relative;display:grid;grid-template-columns:200px 1fr;gap:36px;padding:40px 20px 44px;align-items:end}
+    .screen__poster{aspect-ratio:2/3;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,hsl(var(--h) 65% 40%),#0b0b0e 85%);box-shadow:0 20px 50px rgba(0,0,0,.6)}
+    .screen__poster img{width:100%;height:100%;object-fit:cover}
+    .screen__kicker{color:var(--gold);font-weight:800;font-size:13px;letter-spacing:.18em;text-transform:uppercase;margin:0}
+    .screen__title{font-size:clamp(26px,4.4vw,46px);line-height:1.12;font-weight:900;margin:8px 0 12px}
+    .screen__logline{color:#d4d4d8;font-size:17px;margin:0 0 18px;max-width:760px}
+    .feature{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:44px;padding-top:36px}
+    .factsheet{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:0 0 32px}
+    .factsheet div{background:var(--panel);padding:14px 16px}
+    .factsheet dt{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--mute)}
+    .factsheet dd{margin:4px 0 0;font-weight:700}
+    .lineup{list-style:none;padding:0;margin:0 0 32px;counter-reset:n}
+    .lineup li{counter-increment:n;display:flex;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+    .lineup li::before{content:counter(n);font-size:28px;font-weight:900;color:var(--gold);width:36px;text-align:center}
+    .lineup small{display:block;color:var(--mute)}
+    .script{font-size:17px;line-height:1.8;color:#d4d4d8}
+    .script h2{color:#fff;font-size:26px;line-height:1.25;margin:2.2em 0 .7em;padding-left:14px;border-left:4px solid var(--red)}
+    .script h3{color:#fff;font-size:20px;margin:1.6em 0 .5em}
+    .script a{color:var(--gold);text-decoration:underline;text-underline-offset:3px}
+    .script strong{color:#fff}
+    .script blockquote{margin:1.5em 0;padding:16px 20px;border-radius:10px;background:#1c1917;border:1px solid #44403c;color:#fde68a}
+    .script blockquote p{margin:0}
+    .script table{display:block;overflow-x:auto;width:100%;border-collapse:collapse;margin:1.5em 0;font-size:15px}
+    .script th{background:#27272a;color:#fff;text-align:left}
+    .script th,.script td{padding:10px 14px;border:1px solid var(--line)}
+    .script tr:nth-child(even) td{background:#111114}
+    .script code{background:#27272a;padding:2px 6px;border-radius:4px}
+    .script img{border-radius:10px}
+    .qa{margin-top:44px}
+    .qa details{border:1px solid var(--line);border-radius:10px;background:var(--panel);margin-bottom:10px}
+    .qa summary{cursor:pointer;padding:16px 18px;font-weight:700;list-style:none}
+    .qa summary::after{content:"+";float:right;color:var(--gold)}
+    .qa details[open] summary::after{content:"–"}
+    .qa details p{margin:0;padding:0 18px 18px;color:#d4d4d8}
+    .side{display:flex;flex-direction:column;gap:28px}
+    .side h2{font-size:15px;text-transform:uppercase;letter-spacing:.14em;color:var(--mute);margin:0 0 14px}
+    .mini{display:grid;grid-template-columns:64px 1fr;gap:12px;align-items:center;margin-bottom:14px}
+    .mini .poster__art{border-radius:6px}.mini .poster__glyph{font-size:26px}
+    .mini a.t{font-weight:700;font-size:14px;line-height:1.4}
+    @media (max-width:900px){.feature{grid-template-columns:1fr}.screen__inner{grid-template-columns:110px 1fr;gap:18px}}
+{{end}}
+
+{{define "content"}}
+<article itemscope itemtype="https://schema.org/Article">
+  <header class="screen" style="--h:{{hue .Article.Title}}">
+    {{if .Article.Cover}}<img class="screen__backdrop" src="{{.Article.Cover}}" alt="" width="1600" height="900">{{end}}
+    <div class="wrap screen__inner">
+      <div class="screen__poster" style="--h:{{hue .Article.Title}}">
+        {{if .Article.Cover}}<img src="{{.Article.Cover}}" alt="{{.Article.Title}}" width="400" height="600">{{else}}<span class="poster__glyph" aria-hidden="true">{{initial .Article.Title}}</span>{{end}}
+      </div>
+      <div>
+        {{template "crumbs" .}}
+        {{if .Article.Category}}<p class="screen__kicker"><a href="{{.Article.CategoryURL}}">{{.Article.Category}}</a></p>{{end}}
+        <h1 class="screen__title" itemprop="headline">{{.Article.Title}}</h1>
+        <p class="screen__logline">{{.Article.Description}}</p>
+        <ul class="chips">
+          {{with .Article.Drama}}{{range .Genres}}<li class="chip chip--gold">{{.}}</li>{{end}}{{if .Episodes}}<li class="chip">{{.Episodes}} {{$.T "episodes"}}</li>{{end}}{{end}}
+          <li class="chip"><time datetime="{{iso .Article.PublishedAt}}" itemprop="datePublished">{{date .Article.PublishedAt}}</time></li>
+          <li class="chip">{{.Article.ReadMinutes}} {{.T "min_read"}}</li>
+        </ul>
+      </div>
+    </div>
+  </header>
+
+  <div class="wrap feature">
+    <div>
+      {{with .Article.Drama}}
+        {{if eq .Kind "list"}}
+        <h2 class="row__title">{{$.T "in_this_list"}}</h2>
+        <ol class="lineup">{{range .Items}}<li><div><strong>{{.Title}}</strong><small>{{.Genre}}{{if .Platform}} · {{.Platform}}{{end}}</small></div></li>{{end}}</ol>
+        {{else}}
+        <dl class="factsheet">
+          <div><dt>{{$.T "title"}}</dt><dd>{{.Title}}{{if .AlternateName}} / {{.AlternateName}}{{end}}</dd></div>
+          {{if .Episodes}}<div><dt>{{$.T "episodes"}}</dt><dd>{{.Episodes}}</dd></div>{{end}}
+          {{if .Cast}}<div><dt>{{$.T "cast"}}</dt><dd>{{join .Cast ", "}}</dd></div>{{end}}
+          {{if .Platforms}}<div><dt>{{$.T "platforms"}}</dt><dd>{{join .Platforms ", "}}</dd></div>{{end}}
+          {{if .Tropes}}<div><dt>{{$.T "tropes"}}</dt><dd>{{join .Tropes " · "}}</dd></div>{{end}}
+        </dl>
+        {{end}}
+      {{end}}
+
+      <div itemprop="articleBody">
+        <div class="script">{{.Article.ContentBefore}}</div>
+        {{with .CTAMid}}{{template "ticket" .}}{{end}}
+        {{if .Article.ContentAfter}}<div class="script">{{.Article.ContentAfter}}</div>{{end}}
+      </div>
+
+      {{with .CTAEnd}}{{template "ticket" .}}{{end}}
+
+      {{if .Article.FAQs}}
+      <section class="qa" id="faq" aria-labelledby="faq-h">
+        <h2 class="row__title" id="faq-h">{{.T "faq"}}</h2>
+        {{range $i, $f := .Article.FAQs}}<details{{if eq $i 0}} open{{end}}><summary>{{$f.Question}}</summary><p>{{$f.Answer}}</p></details>{{end}}
+      </section>
+      {{end}}
+
+      {{if .Article.Tags}}<ul class="chips" style="margin-top:28px">{{range .Article.Tags}}<li><a class="chip" rel="tag" href="{{.URL}}">#{{.Name}}</a></li>{{end}}</ul>{{end}}
+    </div>
+
+    <aside class="side">
+      {{if .Related}}
+      <section>
+        <h2>{{.T "more_like"}}</h2>
+        {{range .Related}}<div class="mini"><a class="poster__art" href="{{.URL}}" style="--h:{{hue .Title}}" aria-label="{{.Title}}">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy" width="128" height="192">{{else}}<span class="poster__glyph" aria-hidden="true">{{initial .Title}}</span>{{end}}</a><a class="t" href="{{.URL}}">{{.Title}}</a></div>{{end}}
+      </section>
+      {{end}}
+      {{if .Trending}}
+      <section>
+        <h2>{{.T "trending"}}</h2>
+        <ol class="lineup">{{range $i, $a := .Trending}}{{if lt $i 5}}<li><a href="{{$a.URL}}">{{$a.Title}}</a></li>{{end}}{{end}}</ol>
+      </section>
+      {{end}}
+    </aside>
+  </div>
+</article>
+{{end}}

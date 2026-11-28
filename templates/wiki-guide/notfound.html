@@ -1,0 +1,12 @@
+{{define "content"}}
+<div class="page-columns is-two">
+  <main class="panel">
+    <div class="doc">
+      <h1 class="doc-title">{{.T "not_found"}}</h1>
+      <p class="doc-summary">{{.T "not_found_msg"}}</p>
+      <p><a href="/">&larr; {{.T "back_home"}}</a></p>
+    </div>
+  </main>
+  <aside>{{template "side-panels" .}}</aside>
+</div>
+{{end}}

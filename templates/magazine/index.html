@@ -1,0 +1,32 @@
+{{define "content"}}
+<h1 class="sr-only">{{.H1}}</h1>
+{{if .Articles}}
+{{if eq .Page 1}}
+{{with index .Articles 0}}
+<section class="mb-10 grid md:grid-cols-2 gap-0 bg-white border border-stone-200" aria-label="{{$.T "featured"}}">
+  {{if .Cover}}<a href="{{.URL}}"><img src="{{.Cover}}" alt="{{.Title}}" width="1200" height="630" class="w-full h-full object-cover min-h-[220px]"></a>{{end}}
+  <div class="p-8 flex flex-col justify-center {{if not .Cover}}md:col-span-2{{end}}">
+    <span class="text-xs font-bold uppercase tracking-widest text-rose-600">{{$.T "featured"}}{{if .Category}} &middot; {{.Category}}{{end}}</span>
+    <h2 class="mt-3 text-3xl font-extrabold font-serif leading-tight"><a href="{{.URL}}" class="hover:text-rose-700">{{.Title}}</a></h2>
+    <p class="mt-3 text-stone-600 leading-relaxed">{{.Description}}</p>
+    <div class="mt-5 flex items-center gap-4 text-sm">
+      <time class="text-stone-500" datetime="{{iso .PublishedAt}}">{{date .PublishedAt}}</time>
+      <a href="{{.URL}}" class="font-semibold text-rose-600 hover:underline">{{$.T "read_more"}} &rarr;</a>
+    </div>
+  </div>
+</section>
+{{end}}
+{{end}}
+{{end}}
+
+<div class="grid lg:grid-cols-[1fr_300px] gap-10">
+  <div>
+    <h2 class="text-sm font-bold uppercase tracking-widest text-stone-900 border-b-2 border-rose-600 pb-2 inline-block">{{.T "latest"}}</h2>
+    <div class="mt-6 grid sm:grid-cols-2 gap-6">
+      {{range $i, $a := .Articles}}{{if or (gt $.Page 1) (gt $i 0)}}{{template "card" $a}}{{end}}{{else}}<p class="text-stone-500">{{.T "no_articles"}}</p>{{end}}
+    </div>
+    {{template "pagination" .}}
+  </div>
+  {{template "sidebar" .}}
+</div>
+{{end}}

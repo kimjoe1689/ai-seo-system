@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}}</title>
+  {{template "seo-head" .}}
+  <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+  {{range .JSONLD}}<script type="application/ld+json">{{.}}</script>
+  {{end}}
+  {{template "tracking-head" .}}
+</head>
+<body class="bg-white text-slate-800 antialiased">
+  <header class="border-b border-slate-200">
+    <div class="max-w-3xl mx-auto px-4 py-5 flex items-center justify-between">
+      <a href="/" class="text-xl font-bold tracking-tight text-slate-900">{{.Site.Name}}</a>
+      <nav class="text-sm text-slate-600 flex gap-5">
+        <a href="/" class="hover:text-slate-900">{{.T "home"}}</a>
+        {{range $i, $c := .Categories}}{{if lt $i 3}}<a href="{{$.CategoryURL $c.Name}}" class="hover:text-slate-900">{{$c.Name}}</a>{{end}}{{end}}
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    {{template "content" .}}
+  </main>
+
+  <footer class="border-t border-slate-200 mt-16">
+    <div class="max-w-3xl mx-auto px-4 py-8 text-sm text-slate-500 flex flex-wrap items-center justify-between gap-2">
+      <span>&copy; {{.Year}} {{.Site.Name}}. {{.T "rights"}}</span>
+      <a href="/sitemap.xml" class="hover:text-slate-800">Sitemap</a>
+    </div>
+  </footer>
+  {{template "tracking-body" .}}
+</body>
+</html>
+
+{{define "pagination"}}
+{{if gt .TotalPages 1}}
+<nav class="flex items-center justify-between mt-10 text-sm" aria-label="Pagination">
+  {{if .PrevURL}}<a rel="prev" href="{{.PrevURL}}" class="px-3 py-1.5 rounded border border-slate-300 hover:bg-slate-50">&larr; {{.T "prev"}}</a>{{else}}<span></span>{{end}}
+  <span class="text-slate-500">{{.Page}} / {{.TotalPages}}</span>
+  {{if .NextURL}}<a rel="next" href="{{.NextURL}}" class="px-3 py-1.5 rounded border border-slate-300 hover:bg-slate-50">{{.T "next"}} &rarr;</a>{{else}}<span></span>{{end}}
+</nav>
+{{end}}
+{{end}}
+
+{{define "cta"}}
+<aside class="my-10 rounded-xl border border-indigo-200 bg-indigo-50 p-6 flex flex-col sm:flex-row sm:items-center gap-4" data-cta="{{.Position}}">
+  <p class="flex-1 text-lg font-semibold text-slate-900">{{.Title}}</p>
+  <a href="{{.URL}}" rel="nofollow noopener" target="_blank" class="inline-flex justify-center rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500">{{.Button}} &rarr;</a>
+</aside>
+{{end}}
+
+{{define "post-item"}}
+<article class="py-6 border-b border-slate-100 last:border-0">
+  <h2 class="text-xl font-semibold leading-snug"><a href="{{.URL}}" class="text-slate-900 hover:text-indigo-600">{{.Title}}</a></h2>
+  <p class="mt-2 text-slate-600 leading-relaxed">{{.Description}}</p>
+  <div class="mt-3 text-xs text-slate-500 flex flex-wrap items-center gap-3">
+    <time datetime="{{iso .PublishedAt}}">{{date .PublishedAt}}</time>
+    {{if .Category}}<a href="{{.CategoryURL}}" class="text-indigo-600 hover:underline">{{.Category}}</a>{{end}}
+  </div>
+</article>
+{{end}}

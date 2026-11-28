@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{.Title}}</title>
+    {{template "seo-head" .}}
+    {{range .JSONLD}}<script type="application/ld+json">{{.}}</script>
+    {{end}}
+    <style>
+      :root{--paper:#f7f4ee;--ink:#26231f;--soft:#6b645a;--rule:#ddd5c8;--accent:#9a3b26;--serif:"Iowan Old Style","Palatino Linotype","Book Antiqua","Noto Serif SC","Source Han Serif SC","Songti SC",Georgia,serif;--sans:"Avenir Next","Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif}
+      *{box-sizing:border-box}
+      body{margin:0;background:var(--paper);color:var(--ink);font:19px/1.75 var(--serif);text-rendering:optimizeLegibility}
+      a{color:inherit}
+      .masthead{text-align:center;padding:46px 22px 0}
+      .masthead .nameplate{font-size:clamp(34px,6vw,58px);font-weight:700;letter-spacing:-.02em;line-height:1;text-decoration:none}
+      .masthead .motto{font:italic 16px/1.5 var(--serif);color:var(--soft);margin:12px auto 0;max-width:620px}
+      .folio{margin:26px auto 0;max-width:980px;border-top:1px solid var(--ink);border-bottom:1px solid var(--rule);padding:10px 22px;display:flex;justify-content:center;gap:26px;flex-wrap:wrap;font:600 12px/1.4 var(--sans);letter-spacing:.18em;text-transform:uppercase}
+      .folio a{text-decoration:none;color:var(--soft)}.folio a:hover{color:var(--accent)}
+      .proof{font:600 12px var(--sans);letter-spacing:.1em;text-align:center;background:var(--ink);color:var(--paper);padding:6px}
+      .column{max-width:720px;margin:0 auto;padding:0 22px}
+      .kicker{font:700 12px/1.4 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--accent);text-decoration:none}
+      .hed{font-weight:700;line-height:1.12;letter-spacing:-.015em;margin:.35em 0 .3em}
+      .dek{font-style:italic;color:var(--soft);margin:0}
+      .byline{font:13px/1.5 var(--sans);color:var(--soft);letter-spacing:.04em;margin-top:18px}
+      .issue{list-style:none;margin:0;padding:0}
+      .issue>li{padding:34px 0;border-bottom:1px solid var(--rule)}
+      .issue>li:first-child .hed{font-size:clamp(32px,5vw,46px)}
+      .issue .hed{font-size:28px}
+      .issue .hed a{text-decoration:none}.issue .hed a:hover{color:var(--accent)}
+      .turn{display:flex;justify-content:space-between;padding:30px 0;font:600 13px var(--sans);letter-spacing:.12em;text-transform:uppercase}
+      .turn a{text-decoration:none;color:var(--accent)}
+      .story-head{padding:56px 0 26px;text-align:center}
+      .story-head .hed{font-size:clamp(32px,5.4vw,52px)}
+      .story-head .dek{font-size:21px;max-width:620px;margin:0 auto}
+      .trail{font:12px var(--sans);color:var(--soft);letter-spacing:.06em;margin-bottom:22px}
+      .trail a{text-decoration:none}.trail a:hover{color:var(--accent)}
+      .hairline{border:0;border-top:1px solid var(--rule);width:80px;margin:30px auto}
+      .story-body h2{font-size:28px;line-height:1.25;margin:2em 0 .5em}
+      .story-body h3{font:700 15px/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;margin:2em 0 .4em}
+      .story-body p{margin:0 0 1.15em}
+      .story-body a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:3px}
+      .story-body>div:first-child>p:first-of-type::first-letter{float:left;font-size:4.2em;line-height:.82;padding:.06em .1em 0 0;color:var(--accent);font-weight:700}
+      .story-body blockquote{margin:1.6em 0;padding:0 0 0 22px;border-left:3px solid var(--accent);font-size:22px;font-style:italic;color:#3d3832}
+      .story-body ul,.story-body ol{padding-left:1.3em}
+      .story-body table{display:block;overflow-x:auto;width:100%;border-collapse:collapse;margin:1.6em 0;font:15px/1.5 var(--sans)}
+      .story-body th{font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:12px;border-bottom:2px solid var(--ink)}
+      .story-body th,.story-body td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--rule)}
+      .story-body img{max-width:100%}
+      .aside-note{margin:2.4em 0;padding:26px 0;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);text-align:center}
+      .aside-note p{font-size:24px;font-weight:700;margin:0 0 14px;line-height:1.3}
+      .aside-note a{font:700 13px var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--accent);text-decoration:none;border-bottom:2px solid var(--accent);padding-bottom:3px}
+      .facts{font:15px/1.6 var(--sans);color:var(--soft);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:14px 0;margin:0 0 34px;display:flex;flex-wrap:wrap;gap:4px 22px;justify-content:center}
+      .facts b{color:var(--ink);font-weight:600}
+      .answers{counter-reset:q;margin:3em 0 0}
+      .answers h2{font-size:28px;margin:0 0 .6em}
+      .answers section{counter-increment:q;padding:18px 0;border-top:1px solid var(--rule)}
+      .answers h3{font-size:20px;margin:0 0 .3em}
+      .answers h3::before{content:counter(q,decimal-leading-zero) "  ";color:var(--accent);font:700 14px var(--sans)}
+      .answers p{margin:0;color:#3d3832}
+      .further{margin:3.4em 0 0;padding-top:20px;border-top:3px double var(--ink)}
+      .further h2{font:700 12px var(--sans);letter-spacing:.2em;text-transform:uppercase;margin:0 0 12px}
+      .further ul{list-style:none;margin:0;padding:0}
+      .further li{padding:8px 0;font-size:20px}
+      .further a{text-decoration:none}.further a:hover{color:var(--accent)}
+      .labels{font:13px var(--sans);color:var(--soft);margin-top:2em}
+      .labels a{margin-right:12px}
+      .colophon{margin-top:80px;padding:34px 22px 50px;text-align:center;border-top:1px solid var(--rule);font:13px/1.8 var(--sans);color:var(--soft)}
+      .colophon nav a{margin:0 10px;text-decoration:none}
+      @media (max-width:640px){body{font-size:17px}.issue .hed{font-size:23px}}
+    </style>
+    {{template "tracking-head" .}}
+  </head>
+  <body data-theme="editorial-minimal">
+    {{if .Preview}}<p class="proof">{{.T "preview"}}</p>{{end}}
+    <header class="masthead">
+      <a class="nameplate" href="/">{{.Site.Name}}</a>
+      {{if .Site.TDKDescription}}<p class="motto">{{.Site.TDKDescription}}</p>{{end}}
+      <nav class="folio" aria-label="Sections">
+        <a href="/">{{.T "home"}}</a>
+        {{range $i, $c := .Categories}}{{if lt $i 5}}<a href="{{$.CategoryURL $c.Name}}">{{$c.Name}}</a>{{end}}{{end}}
+      </nav>
+    </header>
+
+    {{template "content" .}}
+
+    <footer class="colophon">
+      <nav aria-label="Footer">{{range .Categories}}<a href="{{$.CategoryURL .Name}}">{{.Name}}</a>{{end}}<a href="/sitemap.xml">Sitemap</a></nav>
+      <p>&copy; {{.Year}} {{.Site.Name}}. {{.T "rights"}}</p>
+    </footer>
+    {{template "tracking-body" .}}
+  </body>
+</html>
+
+{{define "issue"}}
+<ol class="issue">
+  {{range .Articles}}
+  <li>
+    <article>
+      {{if .Category}}<a class="kicker" href="{{.CategoryURL}}">{{.Category}}</a>{{end}}
+      <h2 class="hed"><a href="{{.URL}}">{{.Title}}</a></h2>
+      <p class="dek">{{.Description}}</p>
+      <p class="byline"><time datetime="{{iso .PublishedAt}}">{{dateLong .PublishedAt}}</time></p>
+    </article>
+  </li>
+  {{end}}
+</ol>
+{{end}}
+
+{{define "turn"}}
+{{if gt .TotalPages 1}}<nav class="turn" aria-label="Pagination">
+  <span>{{if .PrevURL}}<a rel="prev" href="{{.PrevURL}}">&larr; {{.T "prev"}}</a>{{end}}</span>
+  <span>{{.Page}} / {{.TotalPages}}</span>
+  <span>{{if .NextURL}}<a rel="next" href="{{.NextURL}}">{{.T "next"}} &rarr;</a>{{end}}</span>
+</nav>{{end}}
+{{end}}
+
+{{define "trail"}}
+{{if .Breadcrumbs}}<nav class="trail" aria-label="Breadcrumb">{{range $i, $b := .Breadcrumbs}}{{if $i}} &nbsp;·&nbsp; {{end}}{{if eq (add $i 1) (len $.Breadcrumbs)}}<span aria-current="page">{{$b.Name}}</span>{{else}}<a href="{{$b.URL}}">{{$b.Name}}</a>{{end}}{{end}}</nav>{{end}}
+{{end}}
+
+{{define "archive"}}
+<main class="column">
+  <header class="story-head">
+    {{template "trail" .}}
+    <h1 class="hed">{{.H1}}</h1>
+    <p class="byline">{{.Total}} {{.T "articles"}}</p>
+  </header>
+  {{template "issue" .}}
+  {{template "turn" .}}
+</main>
+{{end}}

@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="{{.Lang}}" class="theater">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09090b">
+  <title>{{.Title}}</title>
+  {{template "seo-head" .}}
+  {{range .JSONLD}}<script type="application/ld+json">{{.}}</script>
+  {{end}}
+  <style>
+    :root{--bg:#09090b;--panel:#18181b;--line:#27272a;--ink:#e4e4e7;--mute:#a1a1aa;--gold:#f5b50a;--red:#e50914}
+    *{box-sizing:border-box}html,body{margin:0}
+    body{background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+    a{color:inherit;text-decoration:none}img{max-width:100%;display:block}
+    .wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+    .marquee{position:sticky;top:0;z-index:20;background:rgba(9,9,11,.88);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+    .marquee__bar{display:flex;align-items:center;gap:28px;height:60px}
+    .marquee__logo{font-weight:900;font-size:22px;letter-spacing:-.02em;color:var(--red);text-transform:uppercase;white-space:nowrap}
+    .marquee__nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+    .marquee__nav a{padding:6px 14px;border-radius:999px;font-size:14px;color:var(--mute);white-space:nowrap}
+    .marquee__nav a:hover,.marquee__nav a[aria-current]{background:var(--panel);color:#fff}
+    .notice{background:var(--gold);color:#000;text-align:center;font-size:13px;padding:6px}
+    .stage{min-height:60vh;padding-bottom:64px}
+    .billboard{position:relative;min-height:440px;display:flex;align-items:flex-end;overflow:hidden;background:linear-gradient(120deg,hsl(var(--h) 70% 22%),#09090b 70%)}
+    .billboard__img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55}
+    .billboard__shade{position:absolute;inset:0;background:linear-gradient(0deg,var(--bg) 2%,transparent 60%),linear-gradient(90deg,rgba(9,9,11,.9),transparent 70%)}
+    .billboard__copy{position:relative;max-width:640px;padding:48px 20px}
+    .billboard__eyebrow{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--gold)}
+    .billboard__title{margin:10px 0 12px;font-size:clamp(28px,5vw,48px);line-height:1.1;font-weight:900}
+    .billboard__copy p{color:#d4d4d8;margin:0 0 22px}
+    .btn{display:inline-flex;align-items:center;gap:8px;padding:11px 22px;border-radius:6px;font-weight:700;font-size:15px}
+    .btn--red{background:var(--red);color:#fff}.btn--red:hover{background:#f6121d}
+    .btn--ghost{background:rgba(255,255,255,.12);color:#fff}
+    .row{margin-top:44px}
+    .row__title{font-size:20px;font-weight:800;margin:0 0 16px;display:flex;align-items:center;gap:10px}
+    .row__title::before{content:"";width:4px;height:20px;background:var(--red);border-radius:2px}
+    .reel{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:22px 16px}
+    .poster__art{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:2/3;border-radius:8px;overflow:hidden;background:linear-gradient(160deg,hsl(var(--h) 65% 38%),#0b0b0e 85%);transition:transform .2s}
+    .poster__art:hover{transform:scale(1.04)}
+    .poster__art img{width:100%;height:100%;object-fit:cover}
+    .poster__glyph{font-size:64px;font-weight:900;color:rgba(255,255,255,.85)}
+    .poster__title{font-size:15px;font-weight:700;line-height:1.35;margin:10px 0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .poster__sub{font-size:12px;color:var(--mute);margin:0}
+    .chips{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0}
+    .chip{padding:4px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--mute);background:var(--panel)}
+    a.chip:hover{border-color:var(--gold);color:var(--gold)}
+    .chip--gold{border-color:var(--gold);color:var(--gold);background:transparent}
+    .pager{display:flex;justify-content:center;gap:12px;margin-top:36px;color:var(--mute);font-size:14px;align-items:center}
+    .pager a{padding:8px 18px;border:1px solid var(--line);border-radius:6px}.pager a:hover{border-color:var(--red);color:#fff}
+    .crumbs{display:flex;flex-wrap:wrap;gap:6px;font-size:13px;color:var(--mute);list-style:none;padding:0;margin:0 0 18px}
+    .crumbs li+li::before{content:"›";margin-right:6px;color:#52525b}
+    .crumbs a:hover{color:var(--gold)}
+    .ticket{margin:36px 0;display:flex;flex-wrap:wrap;align-items:center;gap:18px;padding:22px 24px;border-radius:12px;background:linear-gradient(100deg,#2a0a0c,#18181b 60%);border:1px solid #3f1d20}
+    .ticket__icon{width:48px;height:48px;border-radius:50%;background:var(--red);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
+    .ticket__text{flex:1;min-width:200px}
+    .ticket__title{font-size:19px;font-weight:800;margin:0}.ticket__note{margin:2px 0 0;font-size:13px;color:var(--mute)}
+    .credits{border-top:1px solid var(--line);background:#050507;color:var(--mute);font-size:14px}
+    .credits__grid{display:grid;grid-template-columns:2fr 3fr;gap:32px;padding:40px 20px}
+    .credits__name{color:#fff;font-weight:900;font-size:18px;margin:0 0 6px}
+    .credits__links{display:flex;flex-wrap:wrap;gap:8px 18px}.credits__links a:hover{color:#fff}
+    .credits__legal{border-top:1px solid var(--line);padding:16px 20px;font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+    .sr-title{font-size:15px;color:var(--mute);font-weight:600;margin:28px 0 0}
+    @media (max-width:760px){.credits__grid{grid-template-columns:1fr}.billboard{min-height:360px}.reel{grid-template-columns:repeat(2,1fr)}}
+    {{block "styles" .}}{{end}}
+  </style>
+  {{template "tracking-head" .}}
+</head>
+<body data-theme="cinema-dark">
+  {{if .Preview}}<div class="notice">{{.T "preview"}}</div>{{end}}
+  <header class="marquee">
+    <div class="wrap marquee__bar">
+      <a href="/" class="marquee__logo">{{.Site.Name}}</a>
+      <nav class="marquee__nav" aria-label="Primary">
+        <a href="/"{{if eq .Canonical (print .BaseURL "/")}} aria-current="page"{{end}}>{{.T "home"}}</a>
+        {{range $i, $c := .Categories}}{{if lt $i 8}}<a href="{{$.CategoryURL $c.Name}}"{{if eq $.CurrentCategory $c.Name}} aria-current="page"{{end}}>{{$c.Name}}</a>{{end}}{{end}}
+      </nav>
+    </div>
+  </header>
+
+  <main class="stage" id="main">
+    {{template "content" .}}
+  </main>
+
+  <footer class="credits">
+    <div class="wrap credits__grid">
+      <div>
+        <p class="credits__name">{{.Site.Name}}</p>
+        <p>{{.Site.TDKDescription}}</p>
+      </div>
+      <nav class="credits__links" aria-label="Categories">
+        {{range .Categories}}<a href="{{$.CategoryURL .Name}}">{{.Name}}</a>{{end}}
+        <a href="/sitemap.xml">Sitemap</a>
+      </nav>
+    </div>
+    <div class="wrap credits__legal">
+      <span>&copy; {{.Year}} {{.Site.Name}}. {{.T "rights"}}</span>
+    </div>
+  </footer>
+  {{template "tracking-body" .}}
+</body>
+</html>
+
+{{define "crumbs"}}
+{{if .Breadcrumbs}}
+<nav aria-label="Breadcrumb"><ol class="crumbs">
+  {{range $i, $b := .Breadcrumbs}}<li>{{if eq (add $i 1) (len $.Breadcrumbs)}}<span aria-current="page">{{$b.Name}}</span>{{else}}<a href="{{$b.URL}}">{{$b.Name}}</a>{{end}}</li>{{end}}
+</ol></nav>
+{{end}}
+{{end}}
+
+{{define "pager"}}
+{{if gt .TotalPages 1}}
+<nav class="pager" aria-label="Pagination">
+  {{if .PrevURL}}<a rel="prev" href="{{.PrevURL}}">&lsaquo; {{.T "prev"}}</a>{{end}}
+  <span>{{.Page}} / {{.TotalPages}}</span>
+  {{if .NextURL}}<a rel="next" href="{{.NextURL}}">{{.T "next"}} &rsaquo;</a>{{end}}
+</nav>
+{{end}}
+{{end}}
+
+{{define "poster"}}
+<article class="poster">
+  <a class="poster__art" href="{{.URL}}" style="--h:{{hue .Title}}" aria-label="{{.Title}}">
+    {{if .Cover}}<img src="{{.Cover}}" alt="{{.Title}}" loading="lazy" width="400" height="600">{{else}}<span class="poster__glyph" aria-hidden="true">{{initial .Title}}</span>{{end}}
+  </a>
+  <h3 class="poster__title"><a href="{{.URL}}">{{.Title}}</a></h3>
+  <p class="poster__sub">{{if .Category}}{{.Category}} · {{end}}<time datetime="{{iso .PublishedAt}}">{{date .PublishedAt}}</time></p>
+</article>
+{{end}}
+
+{{define "ticket"}}
+<aside class="ticket" data-cta="{{.Position}}">
+  <span class="ticket__icon" aria-hidden="true">&#9654;</span>
+  <div class="ticket__text">
+    <p class="ticket__title">{{.Title}}</p>
+  </div>
+  <a class="btn btn--red" href="{{.URL}}" rel="nofollow noopener" target="_blank">{{.Button}}</a>
+</aside>
+{{end}}
+
+{{define "archive"}}
+<div class="wrap" style="padding-top:32px">
+  {{template "crumbs" .}}
+  <h1 class="billboard__title">{{.H1}}</h1>
+  {{if .Description}}<p style="color:var(--mute);margin:0 0 28px">{{.Description}}</p>{{end}}
+  <div class="reel">{{range .Articles}}{{template "poster" .}}{{end}}</div>
+  {{template "pager" .}}
+</div>
+{{end}}

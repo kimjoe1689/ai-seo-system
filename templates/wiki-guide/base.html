@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+{{template "seo-head" .}}
+{{range .JSONLD}}<script type="application/ld+json">{{.}}</script>
+{{end}}
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:#f6f8fa;color:#1f2328;font:15px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif}
+a{color:#0b5cad}a:hover{text-decoration:underline}
+#site-top{background:#fff;border-bottom:1px solid #d0d7de}
+.site-top-inner{max-width:1360px;margin:0 auto;padding:0 18px;display:flex;align-items:center;gap:22px;min-height:54px;flex-wrap:wrap}
+.site-logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;color:#1f2328;text-decoration:none}
+.site-logo-mark{width:30px;height:30px;border:2px solid #0b5cad;border-radius:6px;display:grid;place-items:center;font:700 15px/1 Georgia,serif;color:#0b5cad}
+.site-tabs{display:flex;gap:2px;margin-left:auto;flex-wrap:wrap}
+.site-tabs a{padding:15px 12px;font-size:14px;color:#57606a;border-bottom:2px solid transparent;text-decoration:none}
+.site-tabs a:hover,.site-tabs a.is-active{color:#1f2328;border-bottom-color:#0b5cad}
+.preview-flag{background:#fff8c5;border-bottom:1px solid #d4a72c;text-align:center;font-size:13px;padding:5px}
+.page-columns{max-width:1360px;margin:0 auto;padding:22px 18px 60px;display:grid;grid-template-columns:230px minmax(0,1fr) 300px;gap:26px;align-items:start}
+.page-columns.is-two{grid-template-columns:minmax(0,1fr) 300px}
+.panel{background:#fff;border:1px solid #d0d7de;border-radius:6px}
+.panel-title{margin:0;padding:9px 14px;font-size:13px;font-weight:700;color:#57606a;background:#f6f8fa;border-bottom:1px solid #d0d7de;border-radius:6px 6px 0 0;text-transform:uppercase;letter-spacing:.04em}
+.panel-body{padding:12px 14px}
+.crumb-trail{font-size:13px;color:#57606a;margin:0 0 10px}
+.crumb-trail a{color:#57606a}.crumb-trail span.sep{margin:0 6px;color:#8c959f}
+.doc{padding:26px 32px 36px}
+.doc-title{font:600 30px/1.3 Georgia,"Noto Serif SC","Songti SC",serif;margin:0 0 6px;padding-bottom:10px;border-bottom:1px solid #d0d7de}
+.doc-meta{font-size:13px;color:#57606a;display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 18px}
+.doc-summary{background:#f6f8fa;border-left:4px solid #0b5cad;padding:10px 14px;margin:0 0 22px;color:#424a53}
+.doc-body h2{font:600 22px/1.35 Georgia,"Noto Serif SC","Songti SC",serif;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid #d0d7de;scroll-margin-top:16px}
+.doc-body h3{font-size:17px;margin:22px 0 6px}
+.doc-body p{margin:0 0 14px}
+.doc-body ul,.doc-body ol{padding-left:24px;margin:0 0 14px}
+.doc-body blockquote{margin:16px 0;padding:10px 14px;background:#fff8c5;border:1px solid #d4a72c;border-radius:6px}
+.doc-body blockquote p{margin:0}
+.doc-body table{display:block;overflow-x:auto;border-collapse:collapse;margin:16px 0;font-size:14px}
+.doc-body th,.doc-body td{border:1px solid #d0d7de;padding:7px 12px;text-align:left}
+.doc-body th{background:#eaeef2}
+.doc-body code{background:#eff1f3;padding:1px 5px;border-radius:4px;font-size:90%}
+.toc-rail{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+.toc summary{cursor:pointer;list-style:none}
+.toc ol{margin:0;padding:0 0 0 18px;font-size:14px}
+.toc li{margin:5px 0}
+.toc a{color:#424a53}.toc a:hover{color:#0b5cad}
+.infobox{width:100%;border-collapse:collapse;font-size:14px}
+.infobox caption{font:600 17px/1.3 Georgia,"Noto Serif SC",serif;padding:12px 14px;background:#ddf4ff;border:1px solid #d0d7de;border-bottom:0;border-radius:6px 6px 0 0}
+.infobox th,.infobox td{border:1px solid #d0d7de;padding:7px 10px;vertical-align:top;text-align:left;background:#fff}
+.infobox th{width:34%;background:#f6f8fa;font-weight:600;color:#424a53}
+.link-list{list-style:none;margin:0;padding:0}
+.link-list li{padding:7px 0;border-bottom:1px dashed #d0d7de;font-size:14px}
+.link-list li:last-child{border:0}
+.panel-body.link-list{padding:4px 14px}
+.link-list .num{display:inline-block;width:20px;color:#8c959f;font-variant-numeric:tabular-nums}
+.change-log{width:100%;border-collapse:collapse;font-size:14px}
+.change-log td{border-top:1px solid #d0d7de;padding:10px 12px;vertical-align:top}
+.change-log td.when{white-space:nowrap;color:#57606a;width:110px}
+.change-log .sub{display:block;color:#57606a;font-size:13px;margin-top:2px}
+.term-cloud{display:flex;flex-wrap:wrap;gap:6px}
+.term-cloud a{font-size:13px;padding:2px 8px;border:1px solid #d0d7de;border-radius:4px;background:#f6f8fa;color:#424a53;text-decoration:none}
+.qa-list dt{font-weight:600;margin-top:12px}.qa-list dd{margin:4px 0 0;color:#424a53}
+.page-nav{display:flex;justify-content:space-between;padding:12px 14px;border-top:1px solid #d0d7de;font-size:14px}
+.cta-box{margin:22px 0;border:1px solid #54aeff;background:#ddf4ff;border-radius:6px;padding:14px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.cta-box strong{flex:1;min-width:180px;font-size:16px}
+.cta-box a{background:#0b5cad;color:#fff;padding:8px 16px;border-radius:6px;font-weight:600;text-decoration:none}
+.cta-box a:hover{background:#0a4f96}
+#site-foot{border-top:1px solid #d0d7de;background:#fff;font-size:13px;color:#57606a}
+.navbox{max-width:1360px;margin:0 auto;padding:18px;display:grid;grid-template-columns:140px 1fr;gap:6px 16px}
+.navbox-group{font-weight:600;color:#424a53}
+.navbox-list a{margin-right:14px;color:#0b5cad}
+.foot-legal{max-width:1360px;margin:0 auto;padding:10px 18px 22px}
+@media (max-width:1100px){.page-columns{grid-template-columns:minmax(0,1fr) 280px}.toc-rail{position:static;grid-column:1/-1;max-height:none}}
+@media (max-width:760px){.page-columns,.page-columns.is-two{grid-template-columns:1fr}.doc{padding:18px}.navbox{grid-template-columns:1fr}}
+</style>
+{{template "tracking-head" .}}
+</head>
+<body data-theme="wiki-guide">
+{{if .Preview}}<div class="preview-flag">{{.T "preview"}}</div>{{end}}
+<header id="site-top">
+  <div class="site-top-inner">
+    <a class="site-logo" href="/"><span class="site-logo-mark" aria-hidden="true">W</span>{{.Site.Name}}</a>
+    <nav class="site-tabs" aria-label="Primary">
+      <a href="/" class="{{if not (or .Article .CurrentCategory .CurrentTag)}}is-active{{end}}">{{.T "home"}}</a>
+      {{range $i, $c := .Categories}}{{if lt $i 6}}<a href="{{$.CategoryURL $c.Name}}" class="{{if eq $.CurrentCategory $c.Name}}is-active{{end}}">{{$c.Name}}</a>{{end}}{{end}}
+    </nav>
+  </div>
+</header>
+
+{{template "content" .}}
+
+<footer id="site-foot">
+  <div class="navbox">
+    {{if .Categories}}<div class="navbox-group">{{.T "categories"}}</div>
+    <div class="navbox-list">{{range .Categories}}<a href="{{$.CategoryURL .Name}}">{{.Name}}</a>{{end}}</div>{{end}}
+    {{if .Tags}}<div class="navbox-group">{{.T "tags"}}</div>
+    <div class="navbox-list">{{range $i, $t := .Tags}}{{if lt $i 12}}<a href="{{$.TagURL $t.Name}}" rel="tag">{{$t.Name}}</a>{{end}}{{end}}</div>{{end}}
+  </div>
+  <div class="foot-legal">&copy; {{.Year}} {{.Site.Name}} · {{.T "rights"}} · <a href="/sitemap.xml">Sitemap</a></div>
+</footer>
+{{template "tracking-body" .}}
+</body>
+</html>
+
+{{define "crumb-trail"}}
+{{if .Breadcrumbs}}<nav class="crumb-trail" aria-label="Breadcrumb">{{range $i, $b := .Breadcrumbs}}{{if $i}}<span class="sep" aria-hidden="true">/</span>{{end}}{{if eq (add $i 1) (len $.Breadcrumbs)}}<span aria-current="page">{{$b.Name}}</span>{{else}}<a href="{{$b.URL}}">{{$b.Name}}</a>{{end}}{{end}}</nav>{{end}}
+{{end}}
+
+{{define "page-nav"}}
+{{if gt .TotalPages 1}}<nav class="page-nav" aria-label="Pagination">
+  <span>{{if .PrevURL}}<a rel="prev" href="{{.PrevURL}}">&larr; {{.T "prev"}}</a>{{end}}</span>
+  <span>{{.Page}} / {{.TotalPages}}</span>
+  <span>{{if .NextURL}}<a rel="next" href="{{.NextURL}}">{{.T "next"}} &rarr;</a>{{end}}</span>
+</nav>{{end}}
+{{end}}
+
+{{define "change-log"}}
+<table class="change-log">
+  <tbody>
+  {{range .Articles}}<tr><td class="when"><time datetime="{{iso .PublishedAt}}">{{date .PublishedAt}}</time></td><td><a href="{{.URL}}">{{.Title}}</a><span class="sub">{{.Description}}</span></td></tr>{{end}}
+  </tbody>
+</table>
+{{end}}
+
+{{define "side-panels"}}
+{{if .Trending}}
+<section class="panel">
+  <h2 class="panel-title">{{.T "trending"}}</h2>
+  <ol class="panel-body link-list">{{range $i, $a := .Trending}}{{if lt $i 8}}<li><span class="num">{{add $i 1}}</span><a href="{{$a.URL}}">{{$a.Title}}</a></li>{{end}}{{end}}</ol>
+</section>
+{{end}}
+{{if .Tags}}
+<section class="panel" style="margin-top:16px">
+  <h2 class="panel-title">{{.T "popular_tags"}}</h2>
+  <div class="panel-body term-cloud">{{range .Tags}}<a href="{{$.TagURL .Name}}" rel="tag">{{.Name}}</a>{{end}}</div>
+</section>
+{{end}}
+{{end}}
+
+{{define "archive"}}
+<div class="page-columns is-two">
+  <main class="panel">
+    <div class="doc">
+      {{template "crumb-trail" .}}
+      <h1 class="doc-title">{{.H1}}</h1>
+      <p class="doc-meta"><span>{{.Total}} {{.T "articles"}}</span></p>
+    </div>
+    {{template "change-log" .}}
+    {{template "page-nav" .}}
+  </main>
+  <aside>{{template "side-panels" .}}</aside>
+</div>
+{{end}}

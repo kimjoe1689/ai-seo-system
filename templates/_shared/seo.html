@@ -1,0 +1,65 @@
+{{/* Shared by every theme (parsed by the renderer from templates/_shared). */}}
+
+{{define "seo-head"}}
+<meta name="description" content="{{.MetaDescription}}">
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+<meta name="robots" content="{{.Robots}}">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="{{.Canonical}}">
+<link rel="alternate" type="application/rss+xml" title="{{.Site.Name}}" href="{{.BaseURL}}/rss.xml">
+<link rel="alternate" type="application/atom+xml" title="{{.Site.Name}}" href="{{.BaseURL}}/atom.xml">
+<meta property="og:type" content="{{.OGType}}">
+<meta property="og:title" content="{{.SocialTitle}}">
+<meta property="og:description" content="{{.MetaDescription}}">
+<meta property="og:url" content="{{.Canonical}}">
+<meta property="og:site_name" content="{{.Site.Name}}">
+<meta property="og:image" content="{{.ShareImage}}">
+<meta property="og:image:alt" content="{{.SocialTitle}}">
+{{if .ShareImageIsDefault}}<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+{{end}}{{with .Article}}<meta property="article:published_time" content="{{iso .PublishedAt}}">
+<meta property="article:modified_time" content="{{iso .UpdatedAt}}">
+{{if .Category}}<meta property="article:section" content="{{.Category}}">
+{{end}}{{range .Tags}}<meta property="article:tag" content="{{.Name}}">
+{{end}}{{end}}<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{.SocialTitle}}">
+<meta name="twitter:description" content="{{.MetaDescription}}">
+<meta name="twitter:image" content="{{.ShareImage}}">
+{{end}}
+
+{{define "tracking-head"}}{{if not .Preview}}
+{{with .Site.GoogleAnalyticsID}}<script async src="https://www.googletagmanager.com/gtag/js?id={{.}}"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','{{.}}');</script>
+{{end}}{{with .Site.MetaPixelID}}<script>
+!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+fbq('init','{{.}}');fbq('track','PageView');
+</script>
+{{end}}{{with .Site.TikTokPixelID}}<script>
+!function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie","holdConsent","revokeConsent","grantConsent"],ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e},ttq.load=function(e,n){var r="https://analytics.tiktok.com/i18n/pixel/events.js",o=n&&n.partner;ttq._i=ttq._i||{},ttq._i[e]=[],ttq._i[e]._u=r,ttq._t=ttq._t||{},ttq._t[e]=+new Date,ttq._o=ttq._o||{},ttq._o[e]=n||{};n=d.createElement("script");n.type="text/javascript",n.async=!0,n.src=r+"?sdkid="+e+"&lib="+t;e=d.getElementsByTagName("script")[0];e.parentNode.insertBefore(n,e)};
+ttq.load('{{.}}');ttq.page();
+}(window,document,'ttq');
+</script>
+{{end}}{{with .Site.CustomHeadCode}}{{raw .}}
+{{end}}{{end}}{{end}}
+
+{{define "tracking-body"}}{{if and (not .Preview) (or .Site.MetaPixelID .Site.TikTokPixelID .Site.GoogleAnalyticsID)}}
+{{with .Site.MetaPixelID}}<noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id={{.}}&amp;ev=PageView&amp;noscript=1"></noscript>
+{{end}}<script>
+(function(w,d){
+  var c={{.TrackContext}};
+  if(c.page==='article'){
+    if(w.fbq)w.fbq('track','ViewContent',{content_name:c.title,content_category:c.category,content_type:'article'});
+    if(w.ttq)w.ttq.track('ViewContent',{content_id:c.slug,content_name:c.title,content_type:'product'});
+  }
+  d.addEventListener('click',function(e){
+    var a=e.target&&e.target.closest?e.target.closest('a'):null;
+    var box=a&&a.closest('[data-cta]');
+    if(!box)return;
+    var pos=box.getAttribute('data-cta')||'';
+    if(w.fbq)w.fbq('track','Lead',{content_name:c.title,content_category:'cta_'+pos});
+    if(w.ttq)w.ttq.track('ClickButton',{content_id:c.slug,content_name:c.title,content_type:'product',description:'cta_'+pos});
+    if(w.gtag)w.gtag('event','generate_lead',{cta_position:pos});
+  },true);
+})(window,document);
+</script>
+{{end}}{{end}}

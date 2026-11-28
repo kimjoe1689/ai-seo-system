@@ -1,0 +1,71 @@
+{{define "content"}}
+{{template "pos" .}}
+<div class="g2">
+  <main>
+    <article itemscope itemtype="https://schema.org/Article">
+      <header class="art-hd">
+        <h1 itemprop="headline">{{.Article.Title}}</h1>
+        <p class="info">
+          <span><time datetime="{{iso .Article.PublishedAt}}" itemprop="datePublished">{{date .Article.PublishedAt}}</time></span>
+          {{if .Article.Category}}<span>{{.T "category_page"}}：<a href="{{.Article.CategoryURL}}">{{.Article.Category}}</a></span>{{end}}
+          <span>{{.Article.ReadMinutes}} {{.T "min_read"}}</span>
+        </p>
+      </header>
+      <p class="art-desc">{{.Article.Description}}</p>
+
+      <div class="art-bd" itemprop="articleBody">
+        <div>{{.Article.ContentBefore}}</div>
+        {{with .CTAMid}}{{template "go-watch" .}}{{end}}
+        {{if .Article.ContentAfter}}<div>{{.Article.ContentAfter}}</div>{{end}}
+      </div>
+
+      {{with .CTAEnd}}{{template "go-watch" .}}{{end}}
+
+      {{if .Article.FAQs}}
+      <section class="mod" id="faq">
+        <div class="mod-hd"><h2>{{.T "faq"}}</h2></div>
+        <dl class="mod-bd qa">{{range .Article.FAQs}}<dt>{{.Question}}</dt><dd>{{.Answer}}</dd>{{end}}</dl>
+      </section>
+      {{end}}
+
+      {{if .Article.Tags}}<div class="tag-cloud" style="margin:12px 0">{{range .Article.Tags}}<a href="{{.URL}}" rel="tag">{{.Name}}</a>{{end}}</div>{{end}}
+    </article>
+
+    {{if .Related}}
+    <section class="mod">
+      <div class="mod-hd"><h2>{{.T "related"}}</h2></div>
+      <ul class="mod-bd rel-grid news-list">{{range .Related}}<li><a href="{{.URL}}" title="{{.Title}}">{{.Title}}</a></li>{{end}}</ul>
+    </section>
+    {{end}}
+  </main>
+
+  <div>
+    {{with .Article.Drama}}
+    <section class="mod">
+      <div class="mod-hd red"><h2>{{if eq .Kind "list"}}{{$.T "in_this_list"}}{{else}}{{$.T "quick_facts"}}{{end}}</h2></div>
+      <div class="mod-bd">
+        {{if eq .Kind "list"}}
+        <ol class="rank-list">{{range $i, $it := .Items}}<li><i>{{add $i 1}}</i><span>{{$it.Title}}{{if $it.Genre}} · {{$it.Genre}}{{end}}</span></li>{{end}}</ol>
+        {{else}}
+        <table class="info-tb"><tbody>
+          <tr><th>{{$.T "title"}}</th><td>{{.Title}}</td></tr>
+          {{if .Genres}}<tr><th>{{$.T "genre"}}</th><td>{{join .Genres " / "}}</td></tr>{{end}}
+          {{if .Episodes}}<tr><th>{{$.T "episodes"}}</th><td>{{.Episodes}}</td></tr>{{end}}
+          {{if .Cast}}<tr><th>{{$.T "cast"}}</th><td>{{join .Cast "、"}}</td></tr>{{end}}
+          {{if .Platforms}}<tr><th>{{$.T "platforms"}}</th><td>{{join .Platforms "、"}}</td></tr>{{end}}
+        </tbody></table>
+        {{end}}
+      </div>
+    </section>
+    {{end}}
+    {{template "col-side" .}}
+  </div>
+</div>
+{{end}}
+
+{{define "go-watch"}}
+<aside class="go-watch" data-cta="{{.Position}}">
+  <strong>{{.Title}}</strong>
+  <a href="{{.URL}}" rel="nofollow noopener" target="_blank">{{.Button}} &gt;&gt;</a>
+</aside>
+{{end}}

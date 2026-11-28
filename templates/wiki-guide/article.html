@@ -1,0 +1,80 @@
+{{define "content"}}
+<div class="page-columns">
+  <nav class="toc-rail" aria-label="{{.T "toc"}}">
+    <details class="toc panel" open>
+      <summary class="panel-title">{{.T "toc"}}</summary>
+      <ol class="panel-body">
+        {{range .Article.TOC}}<li><a href="#{{.ID}}">{{.Text}}</a></li>{{end}}
+        {{if .Article.FAQs}}<li><a href="#faq">{{.T "faq"}}</a></li>{{end}}
+      </ol>
+    </details>
+  </nav>
+
+  <main class="panel">
+    <article class="doc" itemscope itemtype="https://schema.org/Article">
+      {{template "crumb-trail" .}}
+      <h1 class="doc-title" itemprop="headline">{{.Article.Title}}</h1>
+      <p class="doc-meta">
+        <span>{{.T "published"}} <time datetime="{{iso .Article.PublishedAt}}" itemprop="datePublished">{{date .Article.PublishedAt}}</time></span>
+        <span>{{.T "last_updated"}} <time datetime="{{iso .Article.UpdatedAt}}" itemprop="dateModified">{{date .Article.UpdatedAt}}</time></span>
+        <span>{{.Article.ReadMinutes}} {{.T "min_read"}}</span>
+        {{if .Article.Category}}<a href="{{.Article.CategoryURL}}">{{.Article.Category}}</a>{{end}}
+      </p>
+      <p class="doc-summary">{{.Article.Description}}</p>
+
+      <div class="doc-body" itemprop="articleBody">
+        <div>{{.Article.ContentBefore}}</div>
+        {{with .CTAMid}}{{template "cta-box" .}}{{end}}
+        {{if .Article.ContentAfter}}<div>{{.Article.ContentAfter}}</div>{{end}}
+      </div>
+
+      {{with .CTAEnd}}{{template "cta-box" .}}{{end}}
+
+      {{if .Article.FAQs}}
+      <section class="doc-body" aria-labelledby="faq">
+        <h2 id="faq">{{.T "faq"}}</h2>
+        <dl class="qa-list">{{range .Article.FAQs}}<dt>{{.Question}}</dt><dd>{{.Answer}}</dd>{{end}}</dl>
+      </section>
+      {{end}}
+
+      {{if .Article.Tags}}<p class="doc-meta" style="margin-top:22px">{{.T "tags"}}: {{range .Article.Tags}}<a href="{{.URL}}" rel="tag">{{.Name}}</a> {{end}}</p>{{end}}
+    </article>
+  </main>
+
+  <aside>
+    {{with .Article.Drama}}
+    <table class="infobox" style="margin-bottom:16px">
+      <caption>{{$.T "quick_facts"}}</caption>
+      <tbody>
+      {{if eq .Kind "list"}}
+        {{range $i, $it := .Items}}<tr><th scope="row">#{{add $i 1}}</th><td><strong>{{$it.Title}}</strong>{{if $it.Genre}}<br><small>{{$it.Genre}}</small>{{end}}{{if $it.Platform}}<br><small>{{$it.Platform}}</small>{{end}}</td></tr>{{end}}
+      {{else}}
+        <tr><th scope="row">{{$.T "title"}}</th><td>{{.Title}}{{if .AlternateName}}<br><small>{{.AlternateName}}</small>{{end}}</td></tr>
+        {{if .Genres}}<tr><th scope="row">{{$.T "genre"}}</th><td>{{join .Genres " / "}}</td></tr>{{end}}
+        {{if .Episodes}}<tr><th scope="row">{{$.T "episodes"}}</th><td>{{.Episodes}}</td></tr>{{end}}
+        {{if .Cast}}<tr><th scope="row">{{$.T "cast"}}</th><td>{{join .Cast ", "}}</td></tr>{{end}}
+        {{if .Platforms}}<tr><th scope="row">{{$.T "platforms"}}</th><td>{{join .Platforms ", "}}</td></tr>{{end}}
+        {{if .Tropes}}<tr><th scope="row">{{$.T "tropes"}}</th><td>{{join .Tropes ", "}}</td></tr>{{end}}
+      {{end}}
+      {{if .Summary}}<tr><td colspan="2">{{.Summary}}</td></tr>{{end}}
+      </tbody>
+    </table>
+    {{end}}
+
+    {{if .Related}}
+    <section class="panel" style="margin-bottom:16px">
+      <h2 class="panel-title">{{.T "related"}}</h2>
+      <ul class="panel-body link-list">{{range .Related}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul>
+    </section>
+    {{end}}
+    {{template "side-panels" .}}
+  </aside>
+</div>
+{{end}}
+
+{{define "cta-box"}}
+<aside class="cta-box" data-cta="{{.Position}}">
+  <strong>{{.Title}}</strong>
+  <a href="{{.URL}}" rel="nofollow noopener" target="_blank">{{.Button}} &rarr;</a>
+</aside>
+{{end}}

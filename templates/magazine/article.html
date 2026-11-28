@@ -1,0 +1,54 @@
+{{define "content"}}
+{{template "breadcrumbs" .}}
+<div class="grid lg:grid-cols-[1fr_300px] gap-10">
+  <article class="bg-white border border-stone-200 p-6 sm:p-10" itemscope itemtype="https://schema.org/Article">
+    {{if .Article.Category}}<a href="{{.Article.CategoryURL}}" class="text-xs font-bold uppercase tracking-widest text-rose-600">{{.Article.Category}}</a>{{end}}
+    <h1 class="mt-2 text-3xl sm:text-5xl font-extrabold font-serif leading-tight text-stone-900" itemprop="headline">{{.Article.Title}}</h1>
+    <p class="mt-4 text-lg text-stone-600 leading-relaxed">{{.Article.Description}}</p>
+    <div class="mt-5 pb-5 border-b border-stone-200 text-sm text-stone-500">
+      <time datetime="{{iso .Article.PublishedAt}}" itemprop="datePublished">{{.T "published"}} {{dateLong .Article.PublishedAt}}</time>
+    </div>
+
+    {{if .Article.Cover}}<img src="{{.Article.Cover}}" alt="{{.Article.Title}}" width="1200" height="630" class="mt-6 w-full">{{end}}
+
+    <div class="mt-8" itemprop="articleBody">
+      <div class="prose prose-stone lg:prose-lg max-w-none prose-headings:font-serif prose-a:text-rose-700">{{.Article.ContentBefore}}</div>
+      {{with .CTAMid}}{{template "cta" .}}{{end}}
+      {{if .Article.ContentAfter}}<div class="prose prose-stone lg:prose-lg max-w-none prose-headings:font-serif prose-a:text-rose-700">{{.Article.ContentAfter}}</div>{{end}}
+    </div>
+    {{with .CTAEnd}}{{template "cta" .}}{{end}}
+
+    {{if .Article.FAQs}}
+    <section class="mt-12 bg-stone-50 border border-stone-200 p-6" aria-labelledby="faq-title">
+      <h2 id="faq-title" class="text-2xl font-extrabold font-serif">{{.T "faq"}}</h2>
+      <dl class="mt-4 space-y-5">
+        {{range .Article.FAQs}}
+        <div>
+          <dt class="font-bold text-stone-900">{{.Question}}</dt>
+          <dd class="mt-1 text-stone-600 leading-relaxed">{{.Answer}}</dd>
+        </div>
+        {{end}}
+      </dl>
+    </section>
+    {{end}}
+
+    {{if .Article.Tags}}
+    <div class="mt-8 flex flex-wrap gap-2">
+      {{range .Article.Tags}}<a href="{{.URL}}" rel="tag" class="px-2.5 py-1 bg-stone-100 text-xs hover:bg-rose-600 hover:text-white">#{{.Name}}</a>{{end}}
+    </div>
+    {{end}}
+  </article>
+
+  <div class="space-y-8">
+    {{if .Related}}
+    <section class="bg-white border border-stone-200 p-5">
+      <h2 class="text-sm font-bold uppercase tracking-widest text-stone-900 border-b-2 border-rose-600 pb-2 inline-block">{{.T "related"}}</h2>
+      <ul class="mt-4 space-y-3 text-sm">
+        {{range .Related}}<li><a href="{{.URL}}" class="font-semibold hover:text-rose-700">{{.Title}}</a></li>{{end}}
+      </ul>
+    </section>
+    {{end}}
+    {{template "sidebar" .}}
+  </div>
+</div>
+{{end}}

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}}</title>
+  {{template "seo-head" .}}
+  <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+  {{range .JSONLD}}<script type="application/ld+json">{{.}}</script>
+  {{end}}
+  {{template "tracking-head" .}}
+</head>
+<body class="bg-stone-50 text-stone-800 antialiased">
+  <header class="bg-stone-900 text-white">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+      <a href="/" class="text-2xl font-extrabold tracking-tight font-serif">{{.Site.Name}}</a>
+      <nav class="hidden sm:flex items-center gap-6 text-sm text-stone-300">
+        <a href="/" class="hover:text-white">{{.T "home"}}</a>
+        {{range $i, $c := .Categories}}{{if lt $i 5}}<a href="{{$.CategoryURL $c.Name}}" class="hover:text-white">{{$c.Name}}</a>{{end}}{{end}}
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-10">
+    {{template "content" .}}
+  </main>
+
+  <footer class="bg-stone-900 text-stone-400 mt-10">
+    <div class="max-w-6xl mx-auto px-4 py-8 text-sm flex flex-wrap items-center justify-between gap-2">
+      <span>&copy; {{.Year}} {{.Site.Name}}. {{.T "rights"}}</span>
+      <a href="/sitemap.xml" class="hover:text-white">Sitemap</a>
+    </div>
+  </footer>
+  {{template "tracking-body" .}}
+</body>
+</html>
+
+{{define "pagination"}}
+{{if gt .TotalPages 1}}
+<nav class="flex items-center justify-between mt-10 text-sm" aria-label="Pagination">
+  {{if .PrevURL}}<a rel="prev" href="{{.PrevURL}}" class="px-4 py-2 bg-stone-900 text-white hover:bg-stone-700">&larr; {{.T "prev"}}</a>{{else}}<span></span>{{end}}
+  <span class="text-stone-500">{{.Page}} / {{.TotalPages}}</span>
+  {{if .NextURL}}<a rel="next" href="{{.NextURL}}" class="px-4 py-2 bg-stone-900 text-white hover:bg-stone-700">{{.T "next"}} &rarr;</a>{{else}}<span></span>{{end}}
+</nav>
+{{end}}
+{{end}}
+
+{{define "card"}}
+<article class="bg-white border border-stone-200 hover:shadow-md transition-shadow flex flex-col">
+  {{if .Cover}}<a href="{{.URL}}"><img src="{{.Cover}}" alt="{{.Title}}" loading="lazy" width="600" height="315" class="w-full aspect-[16/9] object-cover"></a>{{end}}
+  <div class="p-5 flex flex-col flex-1">
+    {{if .Category}}<a href="{{.CategoryURL}}" class="text-xs font-bold uppercase tracking-widest text-rose-600">{{.Category}}</a>{{end}}
+    <h2 class="mt-2 text-lg font-bold font-serif leading-snug"><a href="{{.URL}}" class="hover:text-rose-700">{{.Title}}</a></h2>
+    <p class="mt-2 text-sm text-stone-600 leading-relaxed line-clamp-3">{{.Description}}</p>
+    <time class="mt-auto pt-4 text-xs text-stone-500" datetime="{{iso .PublishedAt}}">{{date .PublishedAt}}</time>
+  </div>
+</article>
+{{end}}
+
+{{define "cta"}}
+<aside class="my-10 bg-stone-900 text-white p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center gap-5" data-cta="{{.Position}}">
+  <p class="flex-1 text-xl font-extrabold font-serif">{{.Title}}</p>
+  <a href="{{.URL}}" rel="nofollow noopener" target="_blank" class="inline-flex justify-center bg-rose-600 px-6 py-3 text-sm font-bold uppercase tracking-widest hover:bg-rose-500">{{.Button}}</a>
+</aside>
+{{end}}
+
+{{define "sidebar"}}
+<aside class="space-y-8">
+  {{if .Categories}}
+  <section class="bg-white border border-stone-200 p-5">
+    <h2 class="text-sm font-bold uppercase tracking-widest text-stone-900 border-b-2 border-rose-600 pb-2 inline-block">{{.T "categories"}}</h2>
+    <ul class="mt-4 space-y-2 text-sm">
+      {{range .Categories}}<li class="flex justify-between"><a href="{{$.CategoryURL .Name}}" class="hover:text-rose-700">{{.Name}}</a><span class="text-stone-400">{{.Count}}</span></li>{{end}}
+    </ul>
+  </section>
+  {{end}}
+  {{if .Tags}}
+  <section class="bg-white border border-stone-200 p-5">
+    <h2 class="text-sm font-bold uppercase tracking-widest text-stone-900 border-b-2 border-rose-600 pb-2 inline-block">{{.T "popular_tags"}}</h2>
+    <div class="mt-4 flex flex-wrap gap-2">
+      {{range .Tags}}<a href="{{$.TagURL .Name}}" rel="tag" class="px-2.5 py-1 bg-stone-100 text-xs hover:bg-rose-600 hover:text-white">#{{.Name}}</a>{{end}}
+    </div>
+  </section>
+  {{end}}
+</aside>
+{{end}}

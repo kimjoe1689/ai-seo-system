@@ -1,0 +1,7 @@
+{{define "content"}}
+<main class="column">
+  <h1 class="kicker" style="display:block;text-align:center;margin:40px 0 0">{{.H1}} · {{.T "latest"}}</h1>
+  {{if .Articles}}{{template "issue" .}}{{else}}<p class="dek" style="text-align:center;padding:60px 0">{{.T "no_articles"}}</p>{{end}}
+  {{template "turn" .}}
+</main>
+{{end}}

@@ -1,0 +1,32 @@
+{{define "content"}}
+<div class="page-columns is-two">
+  <main>
+    <section class="panel">
+      <div class="doc">
+        <h1 class="doc-title">{{.H1}}</h1>
+        {{if .Description}}<p class="doc-summary">{{.Description}}</p>{{end}}
+        {{if .Articles}}{{with index .Articles 0}}
+        <h2 style="font:600 20px/1.35 Georgia,serif;margin:0 0 6px">{{$.T "featured"}}: <a href="{{.URL}}">{{.Title}}</a></h2>
+        <p style="margin:0;color:#424a53">{{.Description}}</p>
+        {{end}}{{end}}
+      </div>
+    </section>
+
+    <section class="panel" style="margin-top:16px">
+      <h2 class="panel-title">{{.T "latest"}}</h2>
+      {{if .Articles}}{{template "change-log" .}}{{else}}<p class="panel-body">{{.T "no_articles"}}</p>{{end}}
+      {{template "page-nav" .}}
+    </section>
+  </main>
+
+  <aside>
+    {{if .Categories}}
+    <section class="panel" style="margin-bottom:16px">
+      <h2 class="panel-title">{{.T "categories"}}</h2>
+      <ul class="panel-body link-list">{{range .Categories}}<li><a href="{{$.CategoryURL .Name}}">{{.Name}}</a> <span style="color:#8c959f">({{.Count}})</span></li>{{end}}</ul>
+    </section>
+    {{end}}
+    {{template "side-panels" .}}
+  </aside>
+</div>
+{{end}}

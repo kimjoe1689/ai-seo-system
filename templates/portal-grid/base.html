@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="renderer" content="webkit">
+<title>{{.Title}}</title>
+{{template "seo-head" .}}
+{{range .JSONLD}}<script type="application/ld+json">{{.}}</script>
+{{end}}
+<style>
+body,h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
+body{background:#fff;color:#222;font:14px/1.6 "PingFang SC","Hiragino Sans GB","Microsoft YaHei",Arial,sans-serif}
+a{color:#222;text-decoration:none}a:hover{color:#d6202a}
+.w{width:1180px;max-width:100%;margin:0 auto;padding:0 12px;box-sizing:border-box}
+.top-bar{background:#f4f5f7;border-bottom:1px solid #e5e6eb;font-size:12px;color:#666;line-height:30px}
+.top-bar .w{display:flex;justify-content:space-between}
+#hd .logo-row{display:flex;align-items:center;justify-content:space-between;padding:16px 12px}
+#hd .logo{font-size:28px;font-weight:700;color:#1a56b0;letter-spacing:1px}
+#hd .logo em{font-style:normal;color:#d6202a}
+#hd .slogan{color:#888;font-size:13px;max-width:520px;text-align:right}
+.nav-main{background:#1a56b0}
+.nav-main ul{display:flex;flex-wrap:wrap}
+.nav-main a{display:block;color:#fff;font-size:15px;line-height:42px;padding:0 18px}
+.nav-main a:hover,.nav-main a.cur{background:#d6202a;color:#fff}
+.sub-nav{border-bottom:1px solid #e5e6eb;font-size:13px;line-height:34px;color:#888}
+.sub-nav a{color:#555;margin-right:14px}
+.pv-tip{background:#fff3cd;color:#8a6d3b;text-align:center;font-size:12px;line-height:26px}
+#bd{padding:14px 0 30px}
+.g3{display:grid;grid-template-columns:300px minmax(0,1fr) 300px;gap:18px}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px}
+.mod{border:1px solid #e5e6eb;margin-bottom:14px}
+.mod-hd{display:flex;justify-content:space-between;align-items:center;height:38px;padding:0 12px;border-bottom:2px solid #1a56b0;background:#fafbfc}
+.mod-hd h2{font-size:16px;color:#1a56b0}
+.mod-hd.red{border-bottom-color:#d6202a}.mod-hd.red h2{color:#d6202a}
+.mod-hd a{font-size:12px;color:#999}
+.mod-bd{padding:10px 12px}
+.pic-news a.pic{display:block;position:relative;aspect-ratio:16/10;overflow:hidden;background:linear-gradient(135deg,hsl(var(--h) 55% 45%),hsl(var(--h) 55% 25%))}
+.pic-news a.pic img{width:100%;height:100%;object-fit:cover}
+.pic-news a.pic span{position:absolute;left:0;right:0;bottom:0;padding:22px 10px 8px;color:#fff;font-size:14px;font-weight:700;background:linear-gradient(transparent,rgba(0,0,0,.75))}
+.pic-news a.pic b{position:absolute;inset:0;display:grid;place-items:center;font-size:56px;color:rgba(255,255,255,.8)}
+.pic-news li+li{margin-top:10px}
+.news-list li{line-height:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:12px;position:relative}
+.news-list li::before{content:"";position:absolute;left:2px;top:13px;width:4px;height:4px;background:#999}
+.headline{padding:4px 0 12px;border-bottom:1px dashed #e5e6eb;margin-bottom:8px}
+.headline h2{font-size:22px;line-height:1.4;font-weight:700}
+.headline h2 a{color:#1a56b0}
+.headline p{color:#666;margin-top:6px;font-size:13px}
+.feed li{padding:12px 0;border-bottom:1px solid #f0f0f0}
+.feed h3{font-size:16px;font-weight:700;line-height:1.5}
+.feed p{color:#777;font-size:13px;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.feed .info{font-size:12px;color:#999;margin-top:4px}
+.feed .info a{color:#1a56b0;margin-right:8px}
+.rank-list li{display:flex;align-items:center;line-height:32px;border-bottom:1px dotted #eee}
+.rank-list i{flex:none;width:18px;height:18px;line-height:18px;text-align:center;font-style:normal;font-size:12px;background:#b8bcc4;color:#fff;margin-right:10px}
+.rank-list li:nth-child(-n+3) i{background:#d6202a}
+.rank-list a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag-cloud{display:flex;flex-wrap:wrap;gap:6px}
+.tag-cloud a{padding:2px 9px;border:1px solid #dbe3f0;color:#1a56b0;font-size:12px;background:#f5f8fd}
+.tag-cloud a:nth-child(3n+1){font-size:14px;font-weight:700}
+.tag-cloud a:nth-child(4n+2){color:#d6202a;border-color:#f3d0d2;background:#fdf5f5}
+.pages{text-align:center;padding:16px 0}
+.pages a,.pages span{display:inline-block;margin:0 3px;padding:4px 12px;border:1px solid #ddd;font-size:13px}
+.pages a:hover{border-color:#1a56b0}
+.pos{font-size:13px;color:#888;line-height:36px;border-bottom:1px solid #eee;margin-bottom:12px}
+.pos a{color:#555}.pos em{font-style:normal;margin:0 6px}
+.art-hd h1{font-size:26px;line-height:1.4;color:#111}
+.art-hd .info{font-size:12px;color:#999;margin:10px 0 14px;padding-bottom:10px;border-bottom:1px solid #eee}
+.art-hd .info span{margin-right:14px}
+.art-hd .info a{color:#1a56b0}
+.art-desc{background:#f5f8fd;border:1px solid #dbe3f0;padding:10px 14px;color:#555;margin-bottom:16px}
+.art-bd{font-size:16px;line-height:1.9;color:#333}
+.art-bd p{margin:0 0 14px;text-indent:0}
+.art-bd h2{font-size:19px;margin:24px 0 12px;padding:6px 10px;background:#f4f5f7;border-left:4px solid #d6202a}
+.art-bd h3{font-size:17px;margin:18px 0 8px;color:#1a56b0}
+.art-bd ul,.art-bd ol{margin:0 0 14px;padding-left:22px}
+.art-bd ul{list-style:disc}.art-bd ol{list-style:decimal}
+.art-bd a{color:#1a56b0;text-decoration:underline}
+.art-bd blockquote{margin:14px 0;padding:10px 14px;background:#fff8e6;border:1px solid #f5d48a;color:#8a5a00}
+.art-bd blockquote p{margin:0}
+.art-bd table{display:block;overflow-x:auto;border-collapse:collapse;margin:14px 0;font-size:14px}
+.art-bd th{background:#1a56b0;color:#fff}
+.art-bd th,.art-bd td{border:1px solid #dbe3f0;padding:7px 12px}
+.art-bd tr:nth-child(even) td{background:#f5f8fd}
+.go-watch{display:flex;align-items:center;gap:12px;margin:18px 0;padding:12px 14px;border:2px solid #d6202a;background:#fff5f5;flex-wrap:wrap}
+.go-watch strong{flex:1;color:#d6202a;font-size:16px;min-width:160px}
+.go-watch a{background:#d6202a;color:#fff;padding:7px 20px;font-weight:700;font-size:15px;text-decoration:none}
+.go-watch a:hover{background:#b8141d;color:#fff}
+.qa dt{font-weight:700;color:#1a56b0;margin-top:10px}
+.qa dt::before{content:"问";display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;background:#1a56b0;color:#fff;font-size:12px;margin-right:8px}
+.qa dd{color:#555;padding-left:28px}
+.qa dd::before{content:"答 ";color:#d6202a;font-weight:700}
+.info-tb{width:100%;border-collapse:collapse;font-size:13px}
+.info-tb th,.info-tb td{border:1px solid #eee;padding:6px 8px;text-align:left}
+.info-tb th{width:70px;background:#fafbfc;color:#666;font-weight:400}
+.rel-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+.rel-grid li{line-height:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ft{background:#2b2f36;color:#9aa0a8;font-size:12px;padding:22px 0;text-align:center;line-height:2}
+#ft a{color:#c8ccd2;margin:0 8px}
+@media (max-width:1000px){.g3{grid-template-columns:minmax(0,1fr) 280px}.g3>.col-l{grid-column:1/-1}}
+@media (max-width:720px){.g3,.g2{grid-template-columns:1fr}#hd .slogan{display:none}.nav-main a{padding:0 12px;font-size:14px}.rel-grid{grid-template-columns:1fr}}
+</style>
+{{template "tracking-head" .}}
+</head>
+<body data-theme="portal-grid">
+{{if .Preview}}<div class="pv-tip">{{.T "preview"}}</div>{{end}}
+<div class="top-bar"><div class="w"><span>{{.Site.Name}}</span><span><a href="/sitemap.xml">Sitemap</a></span></div></div>
+<header id="hd">
+  <div class="w logo-row">
+    <a class="logo" href="/">{{.Site.Name}}</a>
+    {{if .Site.TDKDescription}}<p class="slogan">{{.Site.TDKDescription}}</p>{{end}}
+  </div>
+  <nav class="nav-main" aria-label="Primary">
+    <ul class="w">
+      <li><a href="/" class="{{if not (or .Article .CurrentCategory .CurrentTag)}}cur{{end}}">{{.T "home"}}</a></li>
+      {{range $i, $c := .Categories}}{{if lt $i 10}}<li><a href="{{$.CategoryURL $c.Name}}" class="{{if eq $.CurrentCategory $c.Name}}cur{{end}}">{{$c.Name}}</a></li>{{end}}{{end}}
+    </ul>
+  </nav>
+  {{if .Tags}}<div class="sub-nav"><div class="w">{{.T "popular_tags"}}：{{range $i, $t := .Tags}}{{if lt $i 10}}<a href="{{$.TagURL $t.Name}}" rel="tag">{{$t.Name}}</a>{{end}}{{end}}</div></div>{{end}}
+</header>
+
+<div id="bd" class="w">
+{{template "content" .}}
+</div>
+
+<footer id="ft">
+  <p>{{range .Categories}}<a href="{{$.CategoryURL .Name}}">{{.Name}}</a>{{end}}</p>
+  <p>&copy; {{.Year}} {{.Site.Name}} {{.T "rights"}}</p>
+</footer>
+{{template "tracking-body" .}}
+</body>
+</html>
+
+{{define "pos"}}
+{{if .Breadcrumbs}}<nav class="pos" aria-label="Breadcrumb">{{range $i, $b := .Breadcrumbs}}{{if $i}}<em>&gt;</em>{{end}}{{if eq (add $i 1) (len $.Breadcrumbs)}}<span>{{$b.Name}}</span>{{else}}<a href="{{$b.URL}}">{{$b.Name}}</a>{{end}}{{end}}</nav>{{end}}
+{{end}}
+
+{{define "pages"}}
+{{if gt .TotalPages 1}}<nav class="pages" aria-label="Pagination">
+  {{if .PrevURL}}<a rel="prev" href="{{.PrevURL}}">{{.T "prev"}}</a>{{end}}
+  <span>{{.Page}}/{{.TotalPages}}</span>
+  {{if .NextURL}}<a rel="next" href="{{.NextURL}}">{{.T "next"}}</a>{{end}}
+</nav>{{end}}
+{{end}}
+
+{{define "feed"}}
+<ul class="feed">
+  {{range .Articles}}<li>
+    <h3><a href="{{.URL}}">{{.Title}}</a></h3>
+    <p>{{.Description}}</p>
+    <div class="info">{{if .Category}}<a href="{{.CategoryURL}}">[{{.Category}}]</a>{{end}}<time datetime="{{iso .PublishedAt}}">{{date .PublishedAt}}</time></div>
+  </li>{{end}}
+</ul>
+{{end}}
+
+{{define "col-side"}}
+<aside class="col-side">
+  {{if .Trending}}
+  <section class="mod">
+    <div class="mod-hd red"><h2>{{.T "hot_list"}}</h2></div>
+    <ol class="mod-bd rank-list">{{range $i, $a := .Trending}}<li><i>{{add $i 1}}</i><a href="{{$a.URL}}" title="{{$a.Title}}">{{$a.Title}}</a></li>{{end}}</ol>
+  </section>
+  {{end}}
+  {{if .Tags}}
+  <section class="mod">
+    <div class="mod-hd"><h2>{{.T "popular_tags"}}</h2></div>
+    <div class="mod-bd tag-cloud">{{range .Tags}}<a href="{{$.TagURL .Name}}" rel="tag">{{.Name}}</a>{{end}}</div>
+  </section>
+  {{end}}
+  {{if .Categories}}
+  <section class="mod">
+    <div class="mod-hd"><h2>{{.T "browse"}}</h2></div>
+    <ul class="mod-bd news-list">{{range .Categories}}<li><a href="{{$.CategoryURL .Name}}">{{.Name}}（{{.Count}}）</a></li>{{end}}</ul>
+  </section>
+  {{end}}
+</aside>
+{{end}}
+
+{{define "archive"}}
+<div class="g2">
+  <main>
+    {{template "pos" .}}
+    <section class="mod">
+      <div class="mod-hd"><h1 style="font-size:16px;color:#1a56b0">{{.H1}}</h1><span style="font-size:12px;color:#999">{{.Total}} {{.T "articles"}}</span></div>
+      <div class="mod-bd">{{template "feed" .}}</div>
+    </section>
+    {{template "pages" .}}
+  </main>
+  {{template "col-side" .}}
+</div>
+{{end}}

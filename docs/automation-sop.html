@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI SEO 自动化分发 SOP：Webhook → n8n → Telegram / X</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #fff; --text: #1f2328; --muted: #656d76; --line: #e3e4e8;
+    --accent: #4f46e5; --accent-soft: #eef2ff; --code-bg: #0f172a; --code-text: #e2e8f0;
+    --ok: #047857; --warn: #b45309; --bad: #b91c1c; --side: 270px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+  body { margin: 0; font: 15px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; color: var(--text); background: var(--bg); }
+  a { color: var(--accent); }
+  code { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; font-size: .88em; }
+  :not(pre) > code { background: #eef0f3; padding: .1em .35em; border-radius: 4px; word-break: break-word; }
+
+  .layout { display: flex; min-height: 100vh; }
+  nav.toc { position: sticky; top: 0; align-self: flex-start; width: var(--side); height: 100vh; overflow-y: auto; padding: 28px 18px; border-right: 1px solid var(--line); background: var(--panel); flex-shrink: 0; }
+  nav.toc .brand { font-weight: 700; font-size: 16px; margin-bottom: 4px; }
+  nav.toc .sub { color: var(--muted); font-size: 12px; margin-bottom: 18px; }
+  nav.toc ol { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+  nav.toc li { margin: 2px 0; }
+  nav.toc a { display: block; padding: 6px 10px; border-radius: 6px; color: var(--text); text-decoration: none; font-size: 14px; }
+  nav.toc a:hover { background: #f1f2f4; }
+  nav.toc a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  nav.toc ol ol { margin-left: 12px; }
+  nav.toc ol ol a { font-size: 13px; color: var(--muted); padding: 3px 10px; }
+  .toc-toggle { display: none; }
+
+  main { flex: 1; min-width: 0; padding: 40px 48px 120px; max-width: 1040px; }
+  header.hero h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.3; }
+  header.hero p { margin: 0; color: var(--muted); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 26px 30px; margin-top: 26px; }
+  section > h2 { margin: 0 0 14px; font-size: 22px; display: flex; gap: 10px; align-items: center; }
+  section > h2 .num { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 15px; flex-shrink: 0; }
+  h3 { margin: 24px 0 8px; font-size: 17px; }
+  ol.steps { padding-left: 22px; } ol.steps > li { margin: 6px 0; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin: 16px 0 8px; }
+  .flow .box { flex: 1 1 150px; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fafbff; min-width: 140px; }
+  .flow .box b { display: block; font-size: 15px; }
+  .flow .box small { color: var(--muted); display: block; line-height: 1.5; margin-top: 4px; }
+  .flow .arrow { align-self: center; color: var(--accent); font-size: 22px; font-weight: 700; }
+  .flow .split { display: flex; flex-direction: column; gap: 10px; flex: 1 1 150px; }
+  .flow .split .box { flex: 1 1 auto; }
+  .flow .box.tg { background: #effaff; } .flow .box.x { background: #f5f5f5; } .flow .box.n8n { background: #fff5f0; }
+
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; display: block; overflow-x: auto; }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f6f7f9; white-space: nowrap; }
+
+  .callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 10px 14px; border-radius: 6px; margin: 14px 0; }
+  .callout.warn { border-color: var(--warn); background: #fffbeb; }
+  .callout.bad { border-color: var(--bad); background: #fef2f2; }
+  .callout.ok { border-color: var(--ok); background: #ecfdf5; }
+
+  .code { position: relative; margin: 12px 0; }
+  .code pre { margin: 0; background: var(--code-bg); color: var(--code-text); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-size: 13px; line-height: 1.6; }
+  .code .lang { position: absolute; left: 12px; top: -9px; background: #334155; color: #cbd5e1; font-size: 11px; padding: 0 6px; border-radius: 4px; }
+  .copy-btn { position: absolute; top: 8px; right: 8px; border: 1px solid #475569; background: #1e293b; color: #e2e8f0; border-radius: 6px; font-size: 12px; padding: 3px 10px; cursor: pointer; opacity: .85; }
+  .copy-btn:hover { opacity: 1; }
+  .copy-btn.done { background: var(--ok); border-color: var(--ok); }
+  details { border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; margin: 12px 0; background: #fafafa; }
+  details > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+  details[open] > summary { margin-bottom: 6px; }
+  details .code pre { max-height: 520px; }
+  .faq dt { font-weight: 700; margin-top: 18px; }
+  .faq dd { margin: 4px 0 0 0; }
+  .tag { display: inline-block; font-size: 12px; padding: 0 7px; border-radius: 999px; background: #eef0f3; color: var(--muted); margin-left: 6px; font-weight: 500; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 30px; text-align: center; }
+
+  @media (max-width: 900px) {
+    .layout { display: block; }
+    nav.toc { position: fixed; z-index: 20; left: 0; top: 0; width: 82vw; max-width: 320px; transform: translateX(-105%); transition: transform .2s; box-shadow: 0 0 30px rgba(0,0,0,.15); }
+    nav.toc.open { transform: none; }
+    .toc-toggle { display: block; position: fixed; z-index: 21; right: 14px; bottom: 14px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; padding: 10px 16px; font-size: 14px; box-shadow: 0 4px 14px rgba(79,70,229,.4); }
+    main { padding: 22px 14px 90px; }
+    section { padding: 18px 16px; }
+    header.hero h1 { font-size: 22px; }
+    .flow .arrow { transform: rotate(90deg); width: 100%; text-align: center; }
+    .flow .split .box { flex: 0 0 auto; }
+  }
+  @media print { nav.toc, .toc-toggle, .copy-btn { display: none; } main { max-width: none; } }
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav class="toc" id="toc">
+    <div class="brand">自动化分发 SOP</div>
+    <div class="sub">Go 站群 → Webhook → n8n → Telegram / X</div>
+    <ol>
+      <li><a href="#s1">1. 整体链路</a>
+        <ol><li><a href="#s1-events">事件与请求头</a></li><li><a href="#s1-payload">Payload 结构</a></li></ol></li>
+      <li><a href="#s2">2. 启动 n8n 与反向代理</a></li>
+      <li><a href="#s3">3. Telegram Bot 与 chat_id</a></li>
+      <li><a href="#s4">4. X 开发者权限与发推频率</a></li>
+      <li><a href="#s5">5. 导入工作流并联调</a>
+        <ol><li><a href="#s5-json">完整工作流 JSON</a></li><li><a href="#s5-sign">（可选）签名校验</a></li></ol></li>
+      <li><a href="#s6">6. 常见问题排查</a></li>
+    </ol>
+  </nav>
+  <button class="toc-toggle" id="tocToggle" type="button">目录</button>
+
+  <main>
+    <header class="hero">
+      <h1>AI SEO 自动化分发 SOP</h1>
+      <p>文章发布后自动推送到 Telegram 群 / 频道，海外站点再自动发一条 X（Twitter）推文。本文覆盖部署、凭证申请、导入模板、联调和排障，照着做即可。</p>
+    </header>
+
+    <!-- ============ 1 ============ -->
+    <section id="s1">
+      <h2><span class="num">1</span>整体链路</h2>
+      <div class="flow" role="img" aria-label="Go 站群 到 Webhook 到 n8n 到 Telegram 和 X">
+        <div class="box"><b>Go 站群</b><small>滴灌发布文章 → 生成社媒分发包（auto_social）</small></div>
+        <div class="arrow">→</div>
+        <div class="box"><b>Webhook</b><small>HMAC 签名 POST，16 并发池，失败 2s / 5s / 15s 退避重试</small></div>
+        <div class="arrow">→</div>
+        <div class="box n8n"><b>n8n</b><small>Webhook 节点 <code>/ai-seo-publish</code>，立即回 200</small></div>
+        <div class="arrow">→</div>
+        <div class="split">
+          <div class="box tg"><b>Telegram</b><small>所有站点：标题 + 链接 + 社媒文案</small></div>
+          <div class="box x"><b>X / Twitter</b><small>仅 <code>global</code> 且 <code>x_thread</code> 非空：首条推文 + 链接</small></div>
+        </div>
+      </div>
+      <p>工作流节点顺序：<code>Webhook</code> → <code>Telegram</code> → <code>IF Global + X thread</code> → <code>Code Build tweet</code> → <code>X (Twitter)</code>。Telegram 发送失败不会阻断发推；后台「发送测试」的消息带 <code>"test": true</code>，只到 Telegram，不会发推。</p>
+
+      <h3 id="s1-events">事件与请求头</h3>
+      <table>
+        <tr><th>事件</th><th>何时发送</th></tr>
+        <tr><td><code>article.published</code></td><td>文章发布时，且不会再生成分发包（未开 <code>auto_social</code>、LLM 未配置或已有分发包）；以及后台「发送测试」</td></tr>
+        <tr><td><code>social.generated</code></td><td>已发布文章生成（或重新生成）社媒分发包之后。开启 <code>auto_social</code> 时，发布后通常收到的是这个事件</td></tr>
+      </table>
+      <table>
+        <tr><th>请求头</th><th>说明</th></tr>
+        <tr><td><code>Content-Type</code></td><td><code>application/json; charset=utf-8</code></td></tr>
+        <tr><td><code>X-AISEO-Event</code></td><td>事件名，同 body 的 <code>event</code></td></tr>
+        <tr><td><code>X-AISEO-Delivery</code></td><td>投递 ID，<b>重试时保持不变</b>，可用于去重</td></tr>
+        <tr><td><code>X-Webhook-Signature</code></td><td>站点配置了 <code>webhook_secret</code> 时才有：<code>sha256=&lt;hex(HMAC-SHA256(secret, 原始请求体))&gt;</code></td></tr>
+      </table>
+      <div class="callout">投递规则：单次超时 10 秒；超时、网络错误、5xx、408、425、429 会按 2s → 5s → 15s 最多重试 3 次（429 带 <code>Retry-After</code> 时取较大值）。其他 4xx 和 3xx 视为接收方明确拒绝，不重试。每次结果记录在文章的推送日志里（引擎 <code>webhook</code>）。</div>
+
+      <h3 id="s1-payload">Payload 结构</h3>
+      <div class="code"><span class="lang">json</span><pre><code>{
+  "event": "article.published",
+  "timestamp": "2026-11-28T12:00:00Z",
+  "site": { "id": 1, "domain": "example.com", "name": "站点名称", "target_market": "global", "language": "en" },
+  "article": {
+    "id": 101, "title": "文章标题", "slug": "article-slug",
+    "url": "https://example.com/post/article-slug",
+    "meta_description": "摘要", "cover_image_url": "https://...",
+    "published_at": "2026-11-28T12:00:00Z", "category": "...", "tags": ["..."]
+  },
+  "social_snippets": {
+    "xiaohongshu": "", "douyin_script": "", "zhihu_baijia": "",
+    "shorts_script": "[Hook]\n...", "reddit_post": "标题\n\n正文", "pinterest_pin": "...",
+    "x_thread": ["推文1", "推文2", "推文3 https://example.com/post/article-slug"]
+  },
+  "social_pack": { "market": "global", "reddit_post": { "subreddit": "...", "title": "...", "body": "..." } }
+}</code></pre></div>
+      <ul>
+        <li>时间统一为 UTC、秒级 RFC 3339。</li>
+        <li><code>social_snippets</code> 的 7 个键始终存在：另一市场的平台是空字符串，没有分发包时 <code>x_thread</code> 是 <code>[]</code>。</li>
+        <li>文案里的 <code>{link}</code> 已替换为文章地址；<code>social_pack</code> 是结构化原文，适合需要分字段调用平台 API 的流程。</li>
+      </ul>
+    </section>
+
+    <!-- ============ 2 ============ -->
+    <section id="s2">
+      <h2><span class="num">2</span>启动 n8n 与反向代理</h2>
+      <p><code>docker-compose.yml</code> 里的 <code>n8n</code> 服务属于 <code>automation</code> profile，默认不启动。数据持久化在 <code>./data/n8n</code>，由 <code>n8n-init</code> 一次性容器把目录属主改成 n8n 镜像使用的 uid 1000。</p>
+      <ol class="steps">
+        <li>在 <code>.env</code> 里按需填写（都可留空用默认值）：
+          <div class="code"><span class="lang">.env</span><pre><code>TELEGRAM_CHAT_ID=-1001234567890
+AISEO_WEBHOOK_SECRET=与后台站点 webhook_secret 相同的值
+# 反代到 HTTPS 域名时：
+N8N_WEBHOOK_URL=https://n8n.example.com/
+N8N_HOST=n8n.example.com
+N8N_PROTOCOL=https
+N8N_PROXY_HOPS=1
+N8N_SECURE_COOKIE=true
+# 只允许本机 / 反代访问 5678：
+N8N_PORT=127.0.0.1:5678</code></pre></div></li>
+        <li>启动并查看日志：
+          <div class="code"><span class="lang">bash</span><pre><code>docker compose --profile automation up -d
+docker compose logs -f n8n</code></pre></div></li>
+        <li>浏览器打开 <code>http://服务器IP:5678</code>（或反代域名），创建 owner 账号。</li>
+        <li>修改 <code>.env</code> 后需要重建容器才能生效：<code>docker compose --profile automation up -d n8n</code>。</li>
+      </ol>
+      <h3>后台填写哪个 Webhook 地址？</h3>
+      <table>
+        <tr><th>部署方式</th><th>站点 <code>webhook_url</code></th></tr>
+        <tr><td>Go 与 n8n 在同一个 compose 里（推荐）</td><td><code>http://n8n:5678/webhook/ai-seo-publish</code>（走容器内网，不必公网暴露）</td></tr>
+        <tr><td>n8n 在其他机器 / 已反代</td><td><code>https://n8n.example.com/webhook/ai-seo-publish</code></td></tr>
+        <tr><td>调试（编辑器里点 <i>Listen for test event</i>）</td><td><code>…/webhook-test/ai-seo-publish</code>，只在监听期间有效</td></tr>
+      </table>
+      <div class="callout warn">容器内的 <code>localhost</code> 指容器自己。Go 跑在 Docker 里时，不要填 <code>http://localhost:5678/...</code>，要用服务名 <code>n8n</code>（或宿主机 IP）。</div>
+      <h3>Nginx 反向代理示例</h3>
+      <div class="code"><span class="lang">nginx</span><pre><code>server {
+    listen 443 ssl http2;
+    server_name n8n.example.com;
+    # ssl_certificate ...; ssl_certificate_key ...;
+
+    location / {
+        proxy_pass http://127.0.0.1:5678;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;      # 编辑器使用 WebSocket / SSE
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+        client_max_body_size 16m;
+    }
+}</code></pre></div>
+      <ul>
+        <li>必须设置 <code>N8N_WEBHOOK_URL</code> 为公网 HTTPS 地址，否则 Webhook 节点显示的 URL 是 <code>localhost</code>，OAuth 回调地址也会错。</li>
+        <li>走 Cloudflare 代理时：开启 WebSockets；单次请求超过 100 秒会返回 524（本工作流的 Webhook 立即响应，不受影响）。</li>
+        <li>n8n 编辑器带管理权限，不要把 5678 端口裸露到公网。</li>
+      </ul>
+    </section>
+
+    <!-- ============ 3 ============ -->
+    <section id="s3">
+      <h2><span class="num">3</span>Telegram Bot 创建与 chat_id</h2>
+      <h3>创建 Bot</h3>
+      <ol class="steps">
+        <li>在 Telegram 搜索 <code>@BotFather</code>（认准蓝色认证标），发送 <code>/newbot</code>。</li>
+        <li>依次输入显示名称和用户名（必须以 <code>bot</code> 结尾，例如 <code>my_drama_push_bot</code>）。</li>
+        <li>BotFather 返回的 <code>123456789:AA...</code> 就是 Bot Token，<b>相当于密码</b>，不要发到群里或提交到 Git。泄露后用 <code>/revoke</code> 重置。</li>
+      </ol>
+      <h3>拉进群 / 频道并设为管理员</h3>
+      <table>
+        <tr><th>目标</th><th>操作</th></tr>
+        <tr><td>群组 / 超级群</td><td>群设置 → 添加成员 → 搜索 Bot 用户名。只发消息时普通成员即可，设为管理员更稳妥（群开启了“禁止成员发言”时必须是管理员）</td></tr>
+        <tr><td>频道</td><td>频道设置 → 管理员 → 添加管理员 → 搜索 Bot，勾选 <b>发布消息（Post Messages）</b>。频道只能以管理员身份发帖</td></tr>
+      </table>
+      <h3>获取 chat_id</h3>
+      <ol class="steps">
+        <li>在群里随便发一条消息（频道里发一条帖子）。</li>
+        <li>浏览器打开（替换 Token）：
+          <div class="code"><span class="lang">url</span><pre><code>https://api.telegram.org/bot&lt;BOT_TOKEN&gt;/getUpdates</code></pre></div></li>
+        <li>在返回的 JSON 里找 <code>"chat":{"id": ...}</code>：
+          <table>
+            <tr><th>类型</th><th>chat_id 格式</th></tr>
+            <tr><td>私聊</td><td>正数，如 <code>123456789</code></td></tr>
+            <tr><td>普通群</td><td>负数，如 <code>-987654321</code></td></tr>
+            <tr><td>超级群 / 频道</td><td><code>-100</code> 开头，如 <code>-1001234567890</code>（公开频道也可以直接写 <code>@频道用户名</code>）</td></tr>
+          </table></li>
+        <li>结果为空 <code>"result":[]</code>：先在群里 @ 一下 Bot 再刷新；若返回 409，说明 Bot 设置过 webhook，先访问 <code>/deleteWebhook</code>。</li>
+        <li>把 chat_id 写进 <code>.env</code> 的 <code>TELEGRAM_CHAT_ID</code> 并重建 n8n 容器；也可以直接改 Telegram 节点的 <i>Chat ID</i> 字段。</li>
+      </ol>
+      <div class="callout">普通群升级为超级群后 chat_id 会变成 <code>-100…</code> 的新值，旧 ID 会报 <code>group chat was upgraded to a supergroup chat</code>，换成新 ID 即可。</div>
+      <h3>n8n 凭证</h3>
+      <p>Credentials → Add credential → <b>Telegram API</b> → Access Token 填 Bot Token → Save，然后在 Telegram 节点里选中它。</p>
+    </section>
+
+    <!-- ============ 4 ============ -->
+    <section id="s4">
+      <h2><span class="num">4</span>X 开发者权限、n8n 凭证与发推频率</h2>
+      <h3>申请 Read &amp; Write 权限</h3>
+      <ol class="steps">
+        <li>用要发推的 X 账号登录 <a href="https://developer.x.com/en/portal/dashboard" target="_blank" rel="noopener">developer.x.com</a>，开通开发者账号（Free 档位即可发推），按要求填写用途说明（例如“自动发布本站新文章摘要与链接”）。</li>
+        <li>Projects &amp; Apps → 你的 App → <b>User authentication settings</b> → Set up：
+          <ul>
+            <li>App permissions：<b>Read and write</b></li>
+            <li>Type of App：<b>Web App, Automated App or Bot</b></li>
+            <li>Callback URI / Redirect URL：填 n8n 凭证弹窗里显示的 <i>OAuth Redirect URL</i>，形如 <code>https://n8n.example.com/rest/oauth2-credential/callback</code></li>
+            <li>Website URL：你的站点或 n8n 域名</li>
+          </ul></li>
+        <li>保存后在 <b>Keys and tokens</b> 页复制 <b>OAuth 2.0 Client ID</b> 和 <b>Client Secret</b>（Secret 只显示一次）。</li>
+      </ol>
+      <h3>n8n 凭证对照</h3>
+      <table>
+        <tr><th>n8n 字段（X OAuth2 API）</th><th>X Developer Portal 来源</th></tr>
+        <tr><td>Client ID</td><td>Keys and tokens → OAuth 2.0 Client ID</td></tr>
+        <tr><td>Client Secret</td><td>Keys and tokens → OAuth 2.0 Client Secret</td></tr>
+        <tr><td>OAuth Redirect URL（n8n 显示，只读）</td><td>复制到 User authentication settings → Callback URI</td></tr>
+        <tr><td>Connect my account</td><td>弹出 X 授权页，用发推账号点 Authorize</td></tr>
+      </table>
+      <div class="callout warn">先改成 <b>Read and write</b> 再授权。授权之后才改权限的话，旧 token 仍然只读，发推会 403，需要在 n8n 里重新 <i>Connect my account</i>。</div>
+      <h3>短剧新号防封与发推频率建议</h3>
+      <ul>
+        <li><b>养号</b>：新号先手动正常使用 1–2 周（完善头像、简介、置顶，关注同领域账号、手动发几条），再开自动化。</li>
+        <li><b>频率</b>：新号每天自动发 ≤ 5 条，间隔 ≥ 2 小时；稳定后也不建议超过每天 10 条。X Free 档位 <code>POST /2/tweets</code> 每 24 小时只有十几条额度（以 Developer Portal 显示为准），超出返回 429。</li>
+        <li><b>用站点配额控频</b>：工作流每发布一篇文章发一条推，所以海外站点的 <code>daily_publish_count</code> 就是每天的发推上限；Go 的滴灌发布会把文章均匀分布在一天中。</li>
+        <li><b>内容</b>：每条推文只放 1 个链接、≤ 2 个话题标签；不要连续发相同文案或相同链接；不写“免费看全集 / 网盘 / 资源”等盗版暗示（分发包生成时已过滤）。</li>
+        <li><b>出错就停</b>：X 节点已关闭自动重试。遇到 429 等额度重置（响应头 <code>x-rate-limit-reset</code>）；遇到 403 先排查原因，不要反复重试，以免账号被限制。</li>
+      </ul>
+    </section>
+
+    <!-- ============ 5 ============ -->
+    <section id="s5">
+      <h2><span class="num">5</span>导入工作流并联调</h2>
+      <ol class="steps">
+        <li>n8n 首页 → <b>Create workflow</b> → 右上角 <b>⋯</b> → <b>Import from File…</b>，选择仓库里的 <code>automation/n8n/ai-seo-to-telegram-x.json</code>；或者复制下面的 JSON，在空白画布上 <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd> 粘贴。</li>
+        <li>打开 <b>Telegram</b> 节点 → Credential 选择第 3 节创建的 Telegram 凭证；确认 Chat ID（默认读取 <code>TELEGRAM_CHAT_ID</code> 环境变量）。</li>
+        <li>打开 <b>X (Twitter)</b> 节点 → Credential 选择第 4 节创建的 X OAuth2 凭证。</li>
+        <li><b>调试</b>：打开 Webhook 节点 → 复制 <b>Test URL</b>（<code>/webhook-test/ai-seo-publish</code>）→ 点 <b>Listen for test event</b>。</li>
+        <li>后台 → 站点 → 编辑 → 「Distribution &amp; attribution」：把 Test URL 填进 <b>Webhook URL</b>（可同时填 <b>Webhook secret</b>），点旁边的 <b>发送测试</b>：
+          <ul>
+            <li>成功时显示绿色的 <code>HTTP 200</code>、耗时、是否签名和投递 ID，n8n 画布上能看到这次执行；</li>
+            <li>测试按钮使用表单里<b>尚未保存</b>的 URL / secret，确认无误后再点 Save；</li>
+            <li>测试消息带 <code>"test": true</code>，Telegram 收到以 <code>🧪 [TEST]</code> 开头的消息，IF 节点走 false 分支，不会发推。</li>
+          </ul></li>
+        <li><b>上线</b>：Webhook URL 改成 <b>Production URL</b>（<code>/webhook/ai-seo-publish</code>，同 compose 内用 <code>http://n8n:5678/webhook/ai-seo-publish</code>）→ Save → n8n 右上角把工作流切换为 <b>Active</b> → 再点一次「发送测试」确认。</li>
+        <li><b>验证发推</b>：在海外站点发布一篇已有分发包的文章（或开启 <code>auto_social</code> 后发布），在 n8n <b>Executions</b> 里查看各节点输出；也可以在编辑器里给 Webhook 节点 pin 一份真实 payload，手动执行 Code 和 X 节点。</li>
+      </ol>
+
+      <h3 id="s5-json">完整工作流 JSON</h3>
+      <details>
+        <summary>展开 ai-seo-to-telegram-x.json（与仓库文件一致，可一键复制）</summary>
+        <div class="code"><span class="lang">json</span><pre><code id="n8n-json">{
+  &quot;name&quot;: &quot;AI SEO → Telegram + X&quot;,
+  &quot;nodes&quot;: [
+    {
+      &quot;parameters&quot;: {
+        &quot;content&quot;: &quot;## AI SEO → Telegram / X\n\n1. 后台站点 `webhook_url` 填 `https://&lt;n8n 域名&gt;/webhook/ai-seo-publish`（调试时用 `/webhook-test/...` 并点 *Listen for test event*）。\n2. 替换 **Telegram** 与 **X (Twitter)** 节点的凭证；Telegram 群 / 频道 ID 读环境变量 `TELEGRAM_CHAT_ID`（`-100` 开头）。\n3. 后台点「发送测试」：Telegram 会收到 `🧪 [TEST]` 消息；测试消息不会发推。\n4. 只有 `target_market = global` 且 `x_thread` 非空的真实文章才会发推。\n\n⚠️ X 免费档位每 24 小时只能发十几条（以 Developer Portal 为准），新号建议每天 ≤ 5 条、间隔 ≥ 2 小时。&quot;,
+        &quot;height&quot;: 400,
+        &quot;width&quot;: 460
+      },
+      &quot;id&quot;: &quot;5f6b1d1e-8a43-4a0e-9d0a-1c7b2f3e4a01&quot;,
+      &quot;name&quot;: &quot;说明 / README&quot;,
+      &quot;type&quot;: &quot;n8n-nodes-base.stickyNote&quot;,
+      &quot;typeVersion&quot;: 1,
+      &quot;position&quot;: [-520, 120]
+    },
+    {
+      &quot;parameters&quot;: {
+        &quot;httpMethod&quot;: &quot;POST&quot;,
+        &quot;path&quot;: &quot;ai-seo-publish&quot;,
+        &quot;responseMode&quot;: &quot;onReceived&quot;,
+        &quot;options&quot;: {}
+      },
+      &quot;id&quot;: &quot;0d6e5c0a-3b8f-4c55-9a5e-6f1d2b7c8e02&quot;,
+      &quot;name&quot;: &quot;Webhook&quot;,
+      &quot;type&quot;: &quot;n8n-nodes-base.webhook&quot;,
+      &quot;typeVersion&quot;: 2,
+      &quot;position&quot;: [0, 300],
+      &quot;webhookId&quot;: &quot;7c1f9a52-2d4e-4b6f-8a3c-5e9d0b1a2f03&quot;
+    },
+    {
+      &quot;parameters&quot;: {
+        &quot;chatId&quot;: &quot;={{ $env.TELEGRAM_CHAT_ID }}&quot;,
+        &quot;text&quot;: &quot;={{ Array.from(($json.body.test ? &#39;🧪 [TEST] &#39; : &#39;&#39;) + ($json.body.site.target_market === &#39;cn&#39; ? &#39;📢 新文章发布｜&#39; : &#39;📢 New article | &#39;) + $json.body.site.name + &#39;\\n\\n&#39; + $json.body.article.title + &#39;\\n🔗 &#39; + $json.body.article.url + &#39;\\n\\n&#39; + ($json.body.site.target_market === &#39;cn&#39; ? &#39;📕 小红书\\n&#39; + ($json.body.social_snippets.xiaohongshu || &#39;（未生成）&#39;) + &#39;\\n\\n🎬 抖音 / 视频号口播\\n&#39; + ($json.body.social_snippets.douyin_script || &#39;（未生成）&#39;) + &#39;\\n\\n📝 知乎 / 百家号\\n&#39; + ($json.body.social_snippets.zhihu_baijia || &#39;（未生成）&#39;) : &#39;🎬 Shorts / TikTok\\n&#39; + ($json.body.social_snippets.shorts_script || &#39;(not generated)&#39;) + &#39;\\n\\n🧵 X thread\\n&#39; + ($json.body.social_snippets.x_thread || []).join(&#39;\\n\\n&#39;) + &#39;\\n\\n👽 Reddit\\n&#39; + ($json.body.social_snippets.reddit_post || &#39;(not generated)&#39;))).slice(0, 3000).join(&#39;&#39;) }}&quot;,
+        &quot;additionalFields&quot;: {
+          &quot;appendAttribution&quot;: false,
+          &quot;disable_web_page_preview&quot;: false
+        }
+      },
+      &quot;id&quot;: &quot;a3b4c5d6-7e8f-4a1b-9c2d-3e4f5a6b7c04&quot;,
+      &quot;name&quot;: &quot;Telegram&quot;,
+      &quot;type&quot;: &quot;n8n-nodes-base.telegram&quot;,
+      &quot;typeVersion&quot;: 1.2,
+      &quot;position&quot;: [240, 300],
+      &quot;credentials&quot;: {
+        &quot;telegramApi&quot;: {
+          &quot;id&quot;: &quot;REPLACE_WITH_TELEGRAM_CREDENTIAL&quot;,
+          &quot;name&quot;: &quot;Telegram Bot (replace me)&quot;
+        }
+      },
+      &quot;onError&quot;: &quot;continueRegularOutput&quot;,
+      &quot;notes&quot;: &quot;纯文本消息（不设 parse_mode，无需转义）。超过 Telegram 4096 字上限的部分会被截断。发送失败不影响后续发推。&quot;,
+      &quot;notesInFlow&quot;: false
+    },
+    {
+      &quot;parameters&quot;: {
+        &quot;conditions&quot;: {
+          &quot;options&quot;: {
+            &quot;caseSensitive&quot;: true,
+            &quot;leftValue&quot;: &quot;&quot;,
+            &quot;typeValidation&quot;: &quot;loose&quot;
+          },
+          &quot;conditions&quot;: [
+            {
+              &quot;id&quot;: &quot;b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d05&quot;,
+              &quot;leftValue&quot;: &quot;={{ $(&#39;Webhook&#39;).first().json.body.site.target_market }}&quot;,
+              &quot;rightValue&quot;: &quot;global&quot;,
+              &quot;operator&quot;: {
+                &quot;type&quot;: &quot;string&quot;,
+                &quot;operation&quot;: &quot;equals&quot;
+              }
+            },
+            {
+              &quot;id&quot;: &quot;c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e06&quot;,
+              &quot;leftValue&quot;: &quot;={{ $(&#39;Webhook&#39;).first().json.body.social_snippets.x_thread }}&quot;,
+              &quot;rightValue&quot;: &quot;&quot;,
+              &quot;operator&quot;: {
+                &quot;type&quot;: &quot;array&quot;,
+                &quot;operation&quot;: &quot;notEmpty&quot;,
+                &quot;singleValue&quot;: true
+              }
+            },
+            {
+              &quot;id&quot;: &quot;d3e4f5a6-b7c8-4d9e-8f1a-2b3c4d5e6f07&quot;,
+              &quot;leftValue&quot;: &quot;={{ $(&#39;Webhook&#39;).first().json.body.test === true }}&quot;,
+              &quot;rightValue&quot;: &quot;&quot;,
+              &quot;operator&quot;: {
+                &quot;type&quot;: &quot;boolean&quot;,
+                &quot;operation&quot;: &quot;false&quot;,
+                &quot;singleValue&quot;: true
+              }
+            }
+          ],
+          &quot;combinator&quot;: &quot;and&quot;
+        },
+        &quot;options&quot;: {}
+      },
+      &quot;id&quot;: &quot;e4f5a6b7-c8d9-4e0f-9a2b-3c4d5e6f7a08&quot;,
+      &quot;name&quot;: &quot;IF Global + X thread&quot;,
+      &quot;type&quot;: &quot;n8n-nodes-base.if&quot;,
+      &quot;typeVersion&quot;: 2,
+      &quot;position&quot;: [480, 300],
+      &quot;notes&quot;: &quot;global 市场 + x_thread 非空 + 非测试消息（后台「发送测试」不会触发发推）。&quot;
+    },
+    {
+      &quot;parameters&quot;: {
+        &quot;jsCode&quot;: &quot;// First tweet = x_thread[0] (truncated) + article URL, within X&#39;s 280 weighted characters.\n// X counts every URL as 23 characters (t.co) and CJK / emoji as 2.\nconst body = $(&#39;Webhook&#39;).first().json.body;\nconst url = body.article.url;\nconst thread = body.social_snippets.x_thread || [];\nconst LIMIT = 280;\nconst URL_WEIGHT = 23;\n\nconst weight = (ch) =&gt; {\n  const cp = ch.codePointAt(0);\n  if (cp &lt;= 0x10ff || (cp &gt;= 0x2000 &amp;&amp; cp &lt;= 0x200d) || (cp &gt;= 0x2010 &amp;&amp; cp &lt;= 0x201f) || (cp &gt;= 0x2032 &amp;&amp; cp &lt;= 0x2037)) return 1;\n  return 2;\n};\n\n// The link is appended exactly once at the end, so strip URLs from the snippet.\nlet text = String(thread[0] || body.article.title || &#39;&#39;)\n  .replace(/https?:\\/\\/\\S+/g, &#39;&#39;)\n  .replace(/[ \\t]+$/gm, &#39;&#39;)\n  .trim();\n\nconst budget = LIMIT - URL_WEIGHT - 1; // 1 = newline before the link\nlet total = 0;\nfor (const ch of text) total += weight(ch);\nif (total &gt; budget) {\n  let used = 0;\n  let out = &#39;&#39;;\n  for (const ch of text) {\n    const w = weight(ch);\n    if (used + w &gt; budget - 2) break; // keep room for the ellipsis (weight 2)\n    out += ch;\n    used += w;\n  }\n  text = out.trimEnd() + &#39;…&#39;;\n}\n\nreturn [{ json: { text: text ? `${text}\\n${url}` : url, article_id: body.article.id, article_url: url, site: body.site.domain } }];&quot;
+      },
+      &quot;id&quot;: &quot;f5a6b7c8-d9e0-4f1a-8b3c-4d5e6f7a8b09&quot;,
+      &quot;name&quot;: &quot;Code Build tweet&quot;,
+      &quot;type&quot;: &quot;n8n-nodes-base.code&quot;,
+      &quot;typeVersion&quot;: 2,
+      &quot;position&quot;: [720, 200]
+    },
+    {
+      &quot;parameters&quot;: {
+        &quot;text&quot;: &quot;={{ $json.text }}&quot;,
+        &quot;additionalFields&quot;: {}
+      },
+      &quot;id&quot;: &quot;a6b7c8d9-e0f1-4a2b-9c4d-5e6f7a8b9c10&quot;,
+      &quot;name&quot;: &quot;X (Twitter)&quot;,
+      &quot;type&quot;: &quot;n8n-nodes-base.twitter&quot;,
+      &quot;typeVersion&quot;: 2,
+      &quot;position&quot;: [960, 200],
+      &quot;credentials&quot;: {
+        &quot;twitterOAuth2Api&quot;: {
+          &quot;id&quot;: &quot;REPLACE_WITH_X_OAUTH2_CREDENTIAL&quot;,
+          &quot;name&quot;: &quot;X OAuth2 (replace me)&quot;
+        }
+      },
+      &quot;retryOnFail&quot;: false,
+      &quot;notes&quot;: &quot;限流：X Free 档位 POST /2/tweets 每 24 小时仅十几条（以 Developer Portal 显示为准），429 时不要自动重试。新号建议每天 ≤ 5 条、间隔 ≥ 2 小时，避免短时间重复链接被判定为垃圾内容。&quot;,
+      &quot;notesInFlow&quot;: true
+    }
+  ],
+  &quot;connections&quot;: {
+    &quot;Webhook&quot;: {
+      &quot;main&quot;: [
+        [
+          {
+            &quot;node&quot;: &quot;Telegram&quot;,
+            &quot;type&quot;: &quot;main&quot;,
+            &quot;index&quot;: 0
+          }
+        ]
+      ]
+    },
+    &quot;Telegram&quot;: {
+      &quot;main&quot;: [
+        [
+          {
+            &quot;node&quot;: &quot;IF Global + X thread&quot;,
+            &quot;type&quot;: &quot;main&quot;,
+            &quot;index&quot;: 0
+          }
+        ]
+      ]
+    },
+    &quot;IF Global + X thread&quot;: {
+      &quot;main&quot;: [
+        [
+          {
+            &quot;node&quot;: &quot;Code Build tweet&quot;,
+            &quot;type&quot;: &quot;main&quot;,
+            &quot;index&quot;: 0
+          }
+        ],
+        []
+      ]
+    },
+    &quot;Code Build tweet&quot;: {
+      &quot;main&quot;: [
+        [
+          {
+            &quot;node&quot;: &quot;X (Twitter)&quot;,
+            &quot;type&quot;: &quot;main&quot;,
+            &quot;index&quot;: 0
+          }
+        ]
+      ]
+    }
+  },
+  &quot;active&quot;: false,
+  &quot;settings&quot;: {
+    &quot;executionOrder&quot;: &quot;v1&quot;
+  },
+  &quot;pinData&quot;: {},
+  &quot;meta&quot;: {
+    &quot;templateCredsSetupCompleted&quot;: false
+  },
+  &quot;tags&quot;: []
+}</code></pre></div>
+      </details>
+
+      <h3 id="s5-sign">（可选）校验签名</h3>
+      <p>站点填写了 <code>webhook_secret</code> 后，可以在 <b>Webhook</b> 和 <b>Telegram</b> 之间插入一个 Code 节点，拒绝伪造请求。compose 已设置 <code>NODE_FUNCTION_ALLOW_BUILTIN=crypto</code>，并通过 <code>AISEO_WEBHOOK_SECRET</code> 环境变量注入密钥。</p>
+      <div class="code"><span class="lang">javascript</span><pre><code>// Code 节点（Run Once for All Items），放在 Webhook 之后
+const crypto = require('crypto');
+const secret = $env.AISEO_WEBHOOK_SECRET;
+const item = $input.first().json;
+const got = String(item.headers['x-webhook-signature'] || '');
+// Go 端关闭了 HTML 转义，JSON.stringify(body) 与原始请求体逐字节一致
+const want = 'sha256=' + crypto.createHmac('sha256', secret).update(JSON.stringify(item.body)).digest('hex');
+if (!secret || got.length !== want.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) {
+  throw new Error('invalid X-Webhook-Signature');
+}
+return $input.all();</code></pre></div>
+      <p>其他语言的校验方式相同：对<b>原始请求体字节</b>计算 HMAC-SHA256，十六进制小写，前缀 <code>sha256=</code>，用常量时间比较。</p>
+      <div class="code"><span class="lang">python</span><pre><code>import hmac, hashlib
+
+def verify(secret: str, raw_body: bytes, header: str) -&gt; bool:
+    want = "sha256=" + hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(want, header or "")</code></pre></div>
+    </section>
+
+    <!-- ============ 6 ============ -->
+    <section id="s6">
+      <h2><span class="num">6</span>常见问题排查</h2>
+      <p>先看两个地方：后台文章详情的<b>推送日志</b>（引擎 <code>webhook</code>，含尝试次数、状态码和响应摘要），以及 n8n 的 <b>Executions</b> 列表。</p>
+      <dl class="faq">
+        <dt>Webhook 返回 404 <span class="tag">发送测试显示 HTTP 404</span></dt>
+        <dd><ul>
+          <li>用的是 Production URL（<code>/webhook/…</code>）但工作流没有 <b>Active</b>；</li>
+          <li>用的是 Test URL（<code>/webhook-test/…</code>）但没有点 <i>Listen for test event</i>，或监听已超时（约 2 分钟）；</li>
+          <li>路径拼错（应为 <code>ai-seo-publish</code>），或反代多加了路径前缀；</li>
+          <li>404 不会自动重试，修正后点「发送测试」验证。</li>
+        </ul></dd>
+
+        <dt>Webhook 超时 / 连接失败 <span class="tag">No response</span></dt>
+        <dd><ul>
+          <li>Go 跑在 Docker 里却填了 <code>localhost</code>：改成 <code>http://n8n:5678/...</code>（同一个 compose）或宿主机 IP；</li>
+          <li>n8n 容器没启动：<code>docker compose --profile automation ps</code>；</li>
+          <li>防火墙 / 安全组没放行端口，或反代 / Cloudflare 回源失败（502 / 522 / 524）；</li>
+          <li>单次超时 10 秒。模板的 Webhook 节点是 <i>Respond Immediately</i>；如果你改成 “When Last Node Finishes”，Telegram / X 较慢时会超时并触发重试，导致重复消息。</li>
+        </ul></dd>
+
+        <dt>收到重复消息</dt>
+        <dd>投递是“至少一次”：超时、5xx 会重试。用请求头 <code>X-AISEO-Delivery</code>（重试时不变）去重，或保证 Webhook 立即返回 2xx。</dd>
+
+        <dt>Telegram 403 / 400</dt>
+        <dd><ul>
+          <li><code>403 Forbidden: bot is not a member of the channel chat</code> / <code>bot was kicked</code>：把 Bot 加回群 / 频道；</li>
+          <li><code>403 ... not enough rights to send text messages</code>：频道里 Bot 必须是管理员并勾选“发布消息”，群开启禁言时也需要管理员；</li>
+          <li><code>400 Bad Request: chat not found</code>：chat_id 错误（频道 / 超级群缺少 <code>-100</code> 前缀），或 <code>TELEGRAM_CHAT_ID</code> 没有生效（修改 .env 后要重建容器）；</li>
+          <li><code>access to env vars denied</code>：确认 compose 中 <code>N8N_BLOCK_ENV_ACCESS_IN_NODE=false</code>，或直接把 chat_id 写进节点；</li>
+          <li><code>401 Unauthorized</code>：Bot Token 错误或已被 <code>/revoke</code>。</li>
+        </ul></dd>
+
+        <dt>X 403 Forbidden</dt>
+        <dd><ul>
+          <li>App 权限不是 <b>Read and write</b>，或改权限后没有重新授权（重新 <i>Connect my account</i>）；</li>
+          <li><code>You are not allowed to create a Tweet with duplicate content</code>：内容与最近的推文重复，换文案；</li>
+          <li>账号被锁定或限制（登录 x.com 完成验证）、App 被暂停、或该 App 不在 Project 下；</li>
+          <li>OAuth 回调地址不一致会导致授权失败：Callback URI 必须与 n8n 显示的 OAuth Redirect URL 完全相同（注意 http / https 和域名）。</li>
+        </ul></dd>
+
+        <dt>X 429 Too Many Requests</dt>
+        <dd>发推额度用完（Free 档位 24 小时窗口）。等到 <code>x-rate-limit-reset</code> 之后再发，降低海外站点的 <code>daily_publish_count</code>；不要打开节点的自动重试。</dd>
+
+        <dt>签名校验失败</dt>
+        <dd><ul>
+          <li>后台 <code>webhook_secret</code> 与 n8n 的 <code>AISEO_WEBHOOK_SECRET</code> 不一致（后台会去掉首尾空格）；</li>
+          <li>修改 .env 后没有重建 n8n 容器，<code>$env</code> 还是旧值；</li>
+          <li><code>require('crypto')</code> 报 <i>disallowed</i>：缺少 <code>NODE_FUNCTION_ALLOW_BUILTIN=crypto</code>；</li>
+          <li>签名必须基于原始请求体，中间不能有代理改写 JSON；自建接收端请读取 raw body，而不是解析后再序列化（<code>JSON.stringify</code> 只在 n8n 的这个场景下与原文一致）；</li>
+          <li>用「发送测试」对比：结果里的 <code>signed</code> 应为 true。</li>
+        </ul></dd>
+
+        <dt>Telegram 有消息但没有发推</dt>
+        <dd>IF 节点只放行 <code>target_market = "global"</code>、<code>x_thread</code> 非空、且不是测试消息。中文站、未生成分发包的文章（<code>x_thread</code> 为 <code>[]</code>）都会走 false 分支，属于正常行为。</dd>
+      </dl>
+    </section>
+
+    <footer>ai-seo-system · docs/automation-sop.html · 单文件文档，可离线打开</footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  // Copy buttons on every code block.
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      ok ? resolve() : reject(new Error('copy failed'));
+    });
+  }
+  document.querySelectorAll('.code').forEach(function (block) {
+    var pre = block.querySelector('pre');
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy-btn';
+    btn.textContent = '复制';
+    btn.addEventListener('click', function () {
+      copyText(pre.innerText).then(function () {
+        btn.textContent = '已复制';
+        btn.classList.add('done');
+      }, function () {
+        btn.textContent = '复制失败';
+      }).then(function () {
+        setTimeout(function () { btn.textContent = '复制'; btn.classList.remove('done'); }, 1600);
+      });
+    });
+    block.appendChild(btn);
+  });
+
+  // Pretty-print the embedded workflow (keeps it valid JSON).
+  var wf = document.getElementById('n8n-json');
+  try { wf.textContent = JSON.stringify(JSON.parse(wf.textContent), null, 2); } catch (e) {}
+
+  // Mobile table of contents.
+  var toc = document.getElementById('toc');
+  document.getElementById('tocToggle').addEventListener('click', function () { toc.classList.toggle('open'); });
+  toc.addEventListener('click', function (e) { if (e.target.tagName === 'A') toc.classList.remove('open'); });
+
+  // Highlight the section in view.
+  var links = Array.prototype.slice.call(toc.querySelectorAll('a'));
+  var byId = {};
+  links.forEach(function (a) { byId[a.getAttribute('href').slice(1)] = a; });
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting && byId[en.target.id]) {
+          links.forEach(function (a) { a.classList.remove('active'); });
+          byId[en.target.id].classList.add('active');
+        }
+      });
+    }, { rootMargin: '0px 0px -70% 0px' });
+    document.querySelectorAll('section[id], h3[id]').forEach(function (el) { io.observe(el); });
+  }
+})();
+</script>
+</body>
+</html>

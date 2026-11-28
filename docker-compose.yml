@@ -1,0 +1,118 @@
+# One-command stack: Go server (web + API + admin + embedded worker) + Postgres + Redis.
+#
+#   cp .env.example .env     # set JWT_SECRET and ADMIN_PASSWORD
+#   docker compose up -d --build
+#
+# Admin console: http://localhost:8080/admin/
+# Point every site's DNS (A / CNAME, or a Cloudflare proxied record) at this host
+# and add the domain in the console -- the Host header does the routing.
+#
+# Optional automation (n8n -> Telegram / X), see docs/automation-sop.html:
+#   docker compose --profile automation up -d
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    # Graceful shutdown drains HTTP (15s) and pending webhook deliveries (30s).
+    stop_grace_period: 50s
+    ports:
+      - "8080:8080"
+    environment:
+      APP_ENV: prod
+      APP_ADDR: ":8080"
+      DB_DRIVER: postgres
+      DB_DSN: "host=postgres user=postgres password=${POSTGRES_PASSWORD:-postgres} dbname=aiseo port=5432 sslmode=disable TimeZone=UTC"
+      REDIS_ADDR: redis:6379
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      PUBLIC_SCHEME: ${PUBLIC_SCHEME:-https}
+      SEED_DEMO_SITE: "false"
+      # Set to "false" and enable the `worker` service below to scale consumers separately.
+      EMBED_WORKER: "true"
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-5}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      TZ: ${TZ:-UTC}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # worker:
+  #   build: .
+  #   restart: unless-stopped
+  #   command: ["/app/worker"]
+  #   environment: *same as app (EMBED_WORKER is ignored here)*
+  #   depends_on: [postgres, redis]
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: aiseo
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d aiseo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------- optional: n8n automation (profile "automation") ----------
+  # The n8n image runs as uid 1000; this one-shot container makes the bind
+  # mount writable so a fresh ./data/n8n does not fail with EACCES.
+  n8n-init:
+    image: busybox:1.36
+    profiles: ["automation"]
+    command: ["sh", "-c", "mkdir -p /data && chown -R 1000:1000 /data"]
+    volumes:
+      - ./data/n8n:/data
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:-latest}
+    profiles: ["automation"]
+    restart: unless-stopped
+    ports:
+      - "${N8N_PORT:-5678}:5678"
+    environment:
+      # Public URL n8n prints for webhooks; set it to your reverse-proxied HTTPS URL.
+      WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678/}
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
+      N8N_PROXY_HOPS: ${N8N_PROXY_HOPS:-0}
+      # Plain-HTTP access (localhost / LAN) needs this; set "true" behind HTTPS.
+      N8N_SECURE_COOKIE: ${N8N_SECURE_COOKIE:-false}
+      GENERIC_TIMEZONE: ${TZ:-UTC}
+      TZ: ${TZ:-UTC}
+      # The workflow template reads the Telegram target and the webhook secret from env.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      AISEO_WEBHOOK_SECRET: ${AISEO_WEBHOOK_SECRET:-}
+      # Lets a Code node verify X-Webhook-Signature with require('crypto').
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+    volumes:
+      - ./data/n8n:/home/node/.n8n
+    depends_on:
+      n8n-init:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
+  redisdata:

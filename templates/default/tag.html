@@ -1,0 +1,12 @@
+{{define "content"}}
+<div class="max-w-3xl mx-auto px-4 pt-10">
+  {{template "breadcrumbs" .}}
+  <p class="text-sm font-semibold uppercase tracking-wider text-indigo-600">{{.T "tag_page"}}</p>
+  <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-900">{{.H1}}</h1>
+  <p class="mt-1 text-slate-500">{{.Total}} {{.T "articles"}}</p>
+  <div class="mt-6">
+    {{range .Articles}}{{template "post-item" .}}{{end}}
+  </div>
+  {{template "pagination" .}}
+</div>
+{{end}}

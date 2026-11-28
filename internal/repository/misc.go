@@ -1,0 +1,190 @@
+package repository
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"github.com/woo/ai-seo-system/internal/model"
+)
+
+// ---------- BotLog ----------
+
+type BotLogRepo struct{ db *gorm.DB }
+
+func (r *BotLogRepo) CreateBatch(logs []model.BotLog) error {
+	if len(logs) == 0 {
+		return nil
+	}
+	return r.db.CreateInBatches(&logs, 100).Error
+}
+
+type TrendRow struct {
+	Day   string `json:"day"`
+	Bot   string `json:"bot"`
+	Count int64  `json:"count"`
+}
+
+// Trend returns crawl counts per day and bot since fromDay (YYYY-MM-DD).
+func (r *BotLogRepo) Trend(siteID uint, fromDay string) ([]TrendRow, error) {
+	var rows []TrendRow
+	q := r.db.Model(&model.BotLog{}).
+		Select("day, bot, COUNT(*) AS count").
+		Where("day >= ?", fromDay).
+		Group("day, bot").Order("day ASC")
+	if siteID > 0 {
+		q = q.Where("site_id = ?", siteID)
+	}
+	err := q.Scan(&rows).Error
+	return rows, err
+}
+
+type TopPageRow struct {
+	SiteID uint   `json:"site_id"`
+	Path   string `json:"path"`
+	Count  int64  `json:"count"`
+	Last   string `json:"last_crawled"`
+}
+
+func (r *BotLogRepo) TopPages(siteID uint, fromDay string, limit int) ([]TopPageRow, error) {
+	var rows []TopPageRow
+	q := r.db.Model(&model.BotLog{}).
+		Select("site_id, path, COUNT(*) AS count, MAX(day) AS last").
+		Where("day >= ?", fromDay).
+		Group("site_id, path").Order("count DESC").Limit(limit)
+	if siteID > 0 {
+		q = q.Where("site_id = ?", siteID)
+	}
+	err := q.Scan(&rows).Error
+	return rows, err
+}
+
+type BotCount struct {
+	Bot   string `json:"bot"`
+	Count int64  `json:"count"`
+}
+
+// CountDayByBot returns the crawl counts of one day grouped by bot.
+func (r *BotLogRepo) CountDayByBot(siteID uint, day string) ([]BotCount, error) {
+	var rows []BotCount
+	q := r.db.Model(&model.BotLog{}).Select("bot, COUNT(*) AS count").Where("day = ?", day).Group("bot")
+	if siteID > 0 {
+		q = q.Where("site_id = ?", siteID)
+	}
+	err := q.Scan(&rows).Error
+	return rows, err
+}
+
+func (r *BotLogRepo) CountDay(siteID uint, day string) (int64, error) {
+	var n int64
+	q := r.db.Model(&model.BotLog{}).Where("day = ?", day)
+	if siteID > 0 {
+		q = q.Where("site_id = ?", siteID)
+	}
+	err := q.Count(&n).Error
+	return n, err
+}
+
+func (r *BotLogRepo) Recent(siteID uint, limit int) ([]model.BotLog, error) {
+	var out []model.BotLog
+	q := r.db.Order("id DESC").Limit(limit)
+	if siteID > 0 {
+		q = q.Where("site_id = ?", siteID)
+	}
+	err := q.Find(&out).Error
+	return out, err
+}
+
+// PruneBefore deletes logs older than the given day to keep the table small.
+func (r *BotLogRepo) PruneBefore(day string) error {
+	return r.db.Where("day < ?", day).Delete(&model.BotLog{}).Error
+}
+
+// ---------- PushLog ----------
+
+type PushLogRepo struct{ db *gorm.DB }
+
+func (r *PushLogRepo) Create(l *model.PushLog) error { return r.db.Create(l).Error }
+
+func (r *PushLogRepo) List(siteID, articleID uint, limit int) ([]model.PushLog, error) {
+	var out []model.PushLog
+	q := r.db.Order("id DESC").Limit(limit)
+	if siteID > 0 {
+		q = q.Where("site_id = ?", siteID)
+	}
+	if articleID > 0 {
+		q = q.Where("article_id = ?", articleID)
+	}
+	err := q.Find(&out).Error
+	return out, err
+}
+
+// ---------- User ----------
+
+type UserRepo struct{ db *gorm.DB }
+
+func (r *UserRepo) Count() (int64, error) {
+	var n int64
+	err := r.db.Model(&model.User{}).Count(&n).Error
+	return n, err
+}
+
+func (r *UserRepo) GetByUsername(name string) (*model.User, error) {
+	var u model.User
+	if err := r.db.Where("username = ?", name).First(&u).Error; err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+func (r *UserRepo) Get(id uint) (*model.User, error) {
+	var u model.User
+	if err := r.db.First(&u, id).Error; err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+func (r *UserRepo) Create(u *model.User) error { return r.db.Create(u).Error }
+
+func (r *UserRepo) Save(u *model.User) error { return r.db.Save(u).Error }
+
+// ---------- Setting ----------
+
+type SettingRepo struct{ db *gorm.DB }
+
+func (r *SettingRepo) Get(key string) (string, bool) {
+	var s model.Setting
+	if err := r.db.First(&s, "key = ?", key).Error; err != nil {
+		return "", false
+	}
+	return s.Value, true
+}
+
+func (r *SettingRepo) GetOr(key, def string) string {
+	if v, ok := r.Get(key); ok {
+		return v
+	}
+	return def
+}
+
+func (r *SettingRepo) Set(key, value string) error {
+	s := model.Setting{Key: key, Value: value, UpdatedAt: time.Now()}
+	return r.db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "key"}},
+		DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),
+	}).Create(&s).Error
+}
+
+func (r *SettingRepo) SetMany(kv map[string]string) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		repo := &SettingRepo{tx}
+		for k, v := range kv {
+			if err := repo.Set(k, v); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

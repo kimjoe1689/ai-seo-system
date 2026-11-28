@@ -1,0 +1,11 @@
+{{define "content"}}
+<div class="g2">
+  <main class="mod">
+    <div class="mod-hd red"><h1 style="font-size:16px;color:#d6202a">404 · {{.T "not_found"}}</h1></div>
+    <div class="mod-bd">
+      <p style="padding:30px 0;font-size:15px">{{.T "not_found_msg"}} <a href="/" style="color:#1a56b0">{{.T "back_home"}} &gt;&gt;</a></p>
+    </div>
+  </main>
+  {{template "col-side" .}}
+</div>
+{{end}}

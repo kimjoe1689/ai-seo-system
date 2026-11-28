@@ -1,0 +1,17 @@
+{{define "content"}}
+{{template "breadcrumbs" .}}
+<header class="mb-8 border-b-2 border-stone-900 pb-4">
+  <p class="text-xs font-bold uppercase tracking-widest text-rose-600">{{.T "category_page"}}</p>
+  <h1 class="mt-1 text-4xl font-extrabold font-serif">{{.H1}}</h1>
+  <p class="mt-1 text-stone-500 text-sm">{{.Total}} {{.T "articles"}}</p>
+</header>
+<div class="grid lg:grid-cols-[1fr_300px] gap-10">
+  <div>
+    <div class="grid sm:grid-cols-2 gap-6">
+      {{range .Articles}}{{template "card" .}}{{end}}
+    </div>
+    {{template "pagination" .}}
+  </div>
+  {{template "sidebar" .}}
+</div>
+{{end}}

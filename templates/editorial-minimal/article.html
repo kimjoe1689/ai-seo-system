@@ -1,0 +1,53 @@
+{{define "content"}}
+<main class="column">
+  <article itemscope itemtype="https://schema.org/Article">
+    <header class="story-head">
+      {{template "trail" .}}
+      {{if .Article.Category}}<a class="kicker" href="{{.Article.CategoryURL}}">{{.Article.Category}}</a>{{end}}
+      <h1 class="hed" itemprop="headline">{{.Article.Title}}</h1>
+      <p class="dek">{{.Article.Description}}</p>
+      <p class="byline">{{.Site.Name}} &nbsp;·&nbsp; <time datetime="{{iso .Article.PublishedAt}}" itemprop="datePublished">{{dateLong .Article.PublishedAt}}</time> &nbsp;·&nbsp; {{.Article.ReadMinutes}} {{.T "min_read"}}</p>
+    </header>
+
+    {{if .Article.Cover}}<figure style="margin:0 0 34px"><img src="{{.Article.Cover}}" alt="{{.Article.Title}}" width="1200" height="630" style="width:100%;height:auto"></figure>{{end}}
+
+    {{with .Article.Drama}}
+    <p class="facts">
+      {{if eq .Kind "list"}}{{range $i, $it := .Items}}<span><b>{{add $i 1}}.</b> {{$it.Title}}</span>{{end}}
+      {{else}}<span><b>{{.Title}}</b></span>{{if .Genres}}<span>{{join .Genres " / "}}</span>{{end}}{{if .Episodes}}<span>{{.Episodes}} {{$.T "episodes"}}</span>{{end}}{{if .Platforms}}<span>{{$.T "platforms"}}: {{join .Platforms ", "}}</span>{{end}}{{end}}
+    </p>
+    {{end}}
+
+    <div class="story-body" itemprop="articleBody">
+      <div>{{.Article.ContentBefore}}</div>
+      {{with .CTAMid}}{{template "aside-note" .}}{{end}}
+      {{if .Article.ContentAfter}}<div>{{.Article.ContentAfter}}</div>{{end}}
+    </div>
+
+    {{with .CTAEnd}}{{template "aside-note" .}}{{end}}
+
+    {{if .Article.FAQs}}
+    <div class="answers">
+      <h2>{{.T "faq"}}</h2>
+      {{range .Article.FAQs}}<section><h3>{{.Question}}</h3><p>{{.Answer}}</p></section>{{end}}
+    </div>
+    {{end}}
+
+    {{if .Article.Tags}}<p class="labels">{{range .Article.Tags}}<a href="{{.URL}}" rel="tag">#{{.Name}}</a>{{end}}</p>{{end}}
+
+    {{if .Related}}
+    <nav class="further" aria-label="{{.T "related"}}">
+      <h2>{{.T "related"}}</h2>
+      <ul>{{range .Related}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul>
+    </nav>
+    {{end}}
+  </article>
+</main>
+{{end}}
+
+{{define "aside-note"}}
+<aside class="aside-note" data-cta="{{.Position}}">
+  <p>{{.Title}}</p>
+  <a href="{{.URL}}" rel="nofollow noopener" target="_blank">{{.Button}}</a>
+</aside>
+{{end}}

@@ -1,0 +1,40 @@
+{{define "content"}}
+{{if .Articles}}{{with index .Articles 0}}
+<section class="billboard" style="--h:{{hue .Title}}" aria-label="{{$.T "featured"}}">
+  {{if .Cover}}<img class="billboard__img" src="{{.Cover}}" alt="" width="1600" height="900" fetchpriority="high">{{end}}
+  <div class="billboard__shade"></div>
+  <div class="wrap" style="width:100%">
+    <div class="billboard__copy">
+      <span class="billboard__eyebrow">{{$.T "featured"}}{{if .Category}} · {{.Category}}{{end}}</span>
+      <h2 class="billboard__title"><a href="{{.URL}}">{{.Title}}</a></h2>
+      <p>{{.Description}}</p>
+      <a class="btn btn--red" href="{{.URL}}">&#9654; {{$.T "read_more"}}</a>
+    </div>
+  </div>
+</section>
+{{end}}{{end}}
+
+<div class="wrap">
+  <h1 class="sr-title">{{.H1}}{{if .Site.TDKDescription}} — {{.Site.TDKDescription}}{{end}}</h1>
+
+  <section class="row">
+    <h2 class="row__title">{{.T "latest"}}</h2>
+    {{if .Articles}}<div class="reel">{{range .Articles}}{{template "poster" .}}{{end}}</div>{{else}}<p style="color:var(--mute)">{{.T "no_articles"}}</p>{{end}}
+    {{template "pager" .}}
+  </section>
+
+  {{if .Categories}}
+  <section class="row">
+    <h2 class="row__title">{{.T "browse"}}</h2>
+    <ul class="chips">{{range .Categories}}<li><a class="chip" href="{{$.CategoryURL .Name}}">{{.Name}} · {{.Count}}</a></li>{{end}}</ul>
+  </section>
+  {{end}}
+
+  {{if .Tags}}
+  <section class="row">
+    <h2 class="row__title">{{.T "popular_tags"}}</h2>
+    <ul class="chips">{{range .Tags}}<li><a class="chip" rel="tag" href="{{$.TagURL .Name}}">#{{.Name}}</a></li>{{end}}</ul>
+  </section>
+  {{end}}
+</div>
+{{end}}

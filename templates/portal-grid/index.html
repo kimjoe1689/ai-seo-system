@@ -1,0 +1,31 @@
+{{define "content"}}
+<div class="g3">
+  <div class="col-l">
+    <section class="mod">
+      <div class="mod-hd red"><h2>{{.T "editor_picks"}}</h2></div>
+      <ul class="mod-bd pic-news">
+        {{range $i, $a := .Articles}}{{if lt $i 2}}<li><a class="pic" href="{{$a.URL}}" style="--h:{{hue $a.Title}}">{{if $a.Cover}}<img src="{{$a.Cover}}" alt="{{$a.Title}}" loading="lazy" width="300" height="188">{{else}}<b aria-hidden="true">{{initial $a.Title}}</b>{{end}}<span>{{$a.Title}}</span></a></li>{{end}}{{end}}
+      </ul>
+      <ul class="mod-bd news-list">
+        {{range $i, $a := .Articles}}{{if and (ge $i 2) (lt $i 10)}}<li><a href="{{$a.URL}}" title="{{$a.Title}}">{{$a.Title}}</a></li>{{end}}{{end}}
+      </ul>
+    </section>
+  </div>
+
+  <main class="col-m">
+    {{if .Articles}}{{with index .Articles 0}}
+    <div class="headline">
+      <h2><a href="{{.URL}}">{{.Title}}</a></h2>
+      <p>{{.Description}}</p>
+    </div>
+    {{end}}{{end}}
+    <section class="mod">
+      <div class="mod-hd"><h1 style="font-size:16px;color:#1a56b0">{{.H1}} · {{.T "latest"}}</h1></div>
+      <div class="mod-bd">{{if .Articles}}{{template "feed" .}}{{else}}<p>{{.T "no_articles"}}</p>{{end}}</div>
+    </section>
+    {{template "pages" .}}
+  </main>
+
+  {{template "col-side" .}}
+</div>
+{{end}}

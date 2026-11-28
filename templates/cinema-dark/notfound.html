@@ -1,0 +1,11 @@
+{{define "content"}}
+<section class="wrap" style="padding:96px 20px;text-align:center">
+  <p class="billboard__eyebrow">404</p>
+  <h1 class="billboard__title">{{.T "not_found"}}</h1>
+  <p style="color:var(--mute)">{{.T "not_found_msg"}}</p>
+  <p style="margin-top:28px"><a class="btn btn--red" href="/">{{.T "back_home"}}</a></p>
+  {{if .Trending}}
+  <div class="reel" style="margin-top:56px;text-align:left">{{range $i, $a := .Trending}}{{if lt $i 6}}{{template "poster" $a}}{{end}}{{end}}</div>
+  {{end}}
+</section>
+{{end}}
