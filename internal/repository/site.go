@@ -49,7 +49,7 @@ func (r *SiteRepo) Save(s *model.Site) error { return r.db.Save(s).Error }
 // Delete removes a site together with everything that belongs to it.
 func (r *SiteRepo) Delete(id uint) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
-		for _, m := range []any{&model.Article{}, &model.Keyword{}, &model.BotLog{}, &model.PushLog{}} {
+		for _, m := range []any{&model.Article{}, &model.Keyword{}, &model.BotLog{}, &model.PushLog{}, &model.WebhookLog{}} {
 			if err := tx.Where("site_id = ?", id).Delete(m).Error; err != nil {
 				return err
 			}

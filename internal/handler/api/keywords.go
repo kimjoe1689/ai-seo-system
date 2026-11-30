@@ -268,6 +268,110 @@ func (h *Handler) ExpandKeywords(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"generated": len(items), "inserted": inserted, "items": items})
 }
 
+// ExpandDramaTitles turns 1..N short-drama titles into high-intent long-tail
+// keywords for the site's market (cn / global), deduplicated case-insensitively.
+func ExpandDramaTitles(titles []string, siteID uint, market, clusterGroup string, priority int) ([]model.Keyword, int) {
+	var out []model.Keyword
+	seenTitle := map[string]bool{}
+	seenKW := map[string]bool{}
+	cleanTitles := 0
+
+	add := func(kw, intent, cluster string) {
+		kw = cleanKeyword(kw)
+		if kw == "" {
+			return
+		}
+		key := strings.ToLower(kw)
+		if seenKW[key] {
+			return
+		}
+		seenKW[key] = true
+		out = append(out, model.Keyword{
+			SiteID:       siteID,
+			Keyword:      kw,
+			Intent:       intent,
+			ClusterGroup: cluster,
+			Priority:     priority,
+			Status:       model.KeywordPending,
+		})
+	}
+
+	for _, raw := range titles {
+		t := cleanKeyword(raw)
+		if market == model.MarketCN {
+			t = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(t, "《"), "》"))
+		}
+		if t == "" {
+			continue
+		}
+		tKey := strings.ToLower(t)
+		if seenTitle[tKey] {
+			continue
+		}
+		seenTitle[tKey] = true
+		cleanTitles++
+
+		cluster := strings.TrimSpace(clusterGroup)
+		if cluster == "" {
+			cluster = t
+		}
+		if market == model.MarketCN {
+			add("《"+t+"》大结局是什么", model.IntentInformational, cluster)
+			add("《"+t+"》剧情介绍", model.IntentInformational, cluster)
+			add("《"+t+"》演员表男女主是谁", model.IntentInformational, cluster)
+			add("《"+t+"》全集分集剧情", model.IntentInformational, cluster)
+		} else {
+			add("where to watch "+t+" full episodes", model.IntentCommercial, cluster)
+			add(t+" ending explained", model.IntentInformational, cluster)
+			add(t+" cast and characters", model.IntentInformational, cluster)
+			add(t+" review and plot", model.IntentInformational, cluster)
+		}
+	}
+	return out, cleanTitles
+}
+
+// ExpandDramaKeywords batch-generates preset high-intent drama keywords from
+// one or more drama titles (one per line) and inserts them with deduplication.
+func (h *Handler) ExpandDramaKeywords(c *gin.Context) {
+	var in struct {
+		SiteID       uint     `json:"site_id"`
+		Titles       []string `json:"titles"`
+		Text         string   `json:"text"`
+		ClusterGroup string   `json:"cluster_group"`
+		Priority     int      `json:"priority"`
+	}
+	if err := c.ShouldBindJSON(&in); err != nil {
+		fail(c, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	site, ok := h.requireSite(c, in.SiteID)
+	if !ok {
+		return
+	}
+	titles := append([]string(nil), in.Titles...)
+	if in.Text != "" {
+		titles = append(titles, strings.Split(in.Text, "\n")...)
+	}
+	market := site.Market()
+	items, titleCount := ExpandDramaTitles(titles, site.ID, market, in.ClusterGroup, in.Priority)
+	if len(items) == 0 {
+		fail(c, http.StatusBadRequest, "at least one drama title is required")
+		return
+	}
+	inserted, err := h.repos.Keywords.BulkCreate(items)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"market":    market,
+		"titles":    titleCount,
+		"generated": len(items),
+		"inserted":  inserted,
+		"skipped":   int64(len(items)) - inserted,
+	})
+}
+
 // GenerateKeywords queues article generation for selected keywords, or for the
 // top-priority pending keywords of a site.
 func (h *Handler) GenerateKeywords(c *gin.Context) {

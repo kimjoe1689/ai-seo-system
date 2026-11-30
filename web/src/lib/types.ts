@@ -15,7 +15,8 @@ export interface Site {
   push_indexnow: boolean
   push_google: boolean
   push_baidu: boolean
-  baidu_token: string
+  has_baidu_token: boolean
+  baidu_token_masked: string
   prompt_profile: string
   target_market: Market
   cta_title: string
@@ -26,7 +27,8 @@ export interface Site {
   custom_head_code: string
   auto_social: boolean
   webhook_url: string
-  webhook_secret: string
+  has_webhook_secret: boolean
+  webhook_secret_masked: string
   created_at: string
   updated_at: string
 }
@@ -80,7 +82,17 @@ export interface DramaMeta {
   items?: { title: string; genre?: string; platform?: string }[]
 }
 
-export type SiteInput = Partial<Omit<Site, 'id' | 'created_at' | 'updated_at'>>
+export type SiteInput = Partial<
+  Omit<
+    Site,
+    'id' | 'created_at' | 'updated_at' | 'has_baidu_token' | 'baidu_token_masked' | 'has_webhook_secret' | 'webhook_secret_masked'
+  >
+> & {
+  baidu_token?: string
+  clear_baidu_token?: boolean
+  webhook_secret?: string
+  clear_webhook_secret?: boolean
+}
 
 /** Outcome of POST /sites/:id/test-webhook (one attempt, no retries). */
 export interface WebhookTestResult {
@@ -92,6 +104,20 @@ export interface WebhookTestResult {
   error?: string
   signed: boolean
   delivery_id: string
+}
+
+export interface WebhookLog {
+  id: number
+  site_id: number
+  article_id: number
+  event: string
+  target_url: string
+  status_code: number
+  duration_ms: number
+  attempt: number
+  error_msg: string
+  response_snippet: string
+  created_at: string
 }
 
 export type KeywordStatus = 'pending' | 'generating' | 'drafted' | 'published' | 'failed'

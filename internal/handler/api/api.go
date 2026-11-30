@@ -55,11 +55,13 @@ func (h *Handler) Register(r *gin.Engine) {
 	auth.PUT("/sites/:id", h.UpdateSite)
 	auth.DELETE("/sites/:id", h.DeleteSite)
 	auth.POST("/sites/:id/test-webhook", h.TestWebhook)
+	auth.GET("/sites/:id/webhook-logs", h.ListWebhookLogs)
 
 	auth.GET("/keywords", h.ListKeywords)
 	auth.POST("/keywords", h.CreateKeyword)
 	auth.POST("/keywords/import", h.ImportKeywords)
 	auth.POST("/keywords/expand", h.ExpandKeywords)
+	auth.POST("/keywords/expand-drama", h.ExpandDramaKeywords)
 	auth.POST("/keywords/generate", h.GenerateKeywords)
 	auth.POST("/keywords/batch-delete", h.BatchDeleteKeywords)
 	auth.PUT("/keywords/:id", h.UpdateKeyword)

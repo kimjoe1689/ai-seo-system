@@ -17,7 +17,8 @@ import (
 
 type llmSettings struct {
 	BaseURL     string  `json:"base_url"`
-	APIKey      string  `json:"api_key,omitempty"` // write-only: empty on PUT keeps the stored key
+	APIKey      string  `json:"api_key,omitempty"` // write-only: empty or masked on PUT keeps the stored key
+	ClearAPIKey bool    `json:"clear_api_key,omitempty"`
 	Model       string  `json:"model"`
 	Temperature float64 `json:"temperature"`
 	MaxTokens   int     `json:"max_tokens"`
@@ -26,7 +27,8 @@ type llmSettings struct {
 type settingsPayload struct {
 	LLM  llmSettings `json:"llm"`
 	Push struct {
-		GoogleServiceAccountJSON string `json:"google_service_account_json,omitempty"`
+		GoogleServiceAccountJSON  string `json:"google_service_account_json,omitempty"`
+		ClearGoogleServiceAccount bool   `json:"clear_google_service_account,omitempty"`
 	} `json:"push"`
 	Content struct {
 		CoverImageTemplate string `json:"cover_image_template"`
@@ -40,7 +42,19 @@ func maskKey(k string) string {
 	if len(k) <= 8 {
 		return "****"
 	}
-	return k[:3] + "****" + k[len(k)-4:]
+	return "****" + k[len(k)-4:]
+}
+
+// isMaskedSecret reports whether input looks like a previously returned mask
+// for the stored secret, so accidental round-trips never overwrite the real key.
+func isMaskedSecret(input, stored string) bool {
+	if input == "" || stored == "" {
+		return false
+	}
+	if input == maskKey(stored) {
+		return true
+	}
+	return len(stored) > 8 && input == stored[:3]+"****"+stored[len(stored)-4:]
 }
 
 func (h *Handler) GetSettings(c *gin.Context) {
@@ -81,8 +95,11 @@ func (h *Handler) UpdateSettings(c *gin.Context) {
 	if l.Model != "" {
 		kv[llm.KeyModel] = strings.TrimSpace(l.Model)
 	}
-	if strings.TrimSpace(l.APIKey) != "" {
-		kv[llm.KeyAPIKey] = strings.TrimSpace(l.APIKey)
+	storedKey := h.repos.Settings.GetOr(llm.KeyAPIKey, "")
+	if l.ClearAPIKey {
+		kv[llm.KeyAPIKey] = ""
+	} else if k := strings.TrimSpace(l.APIKey); k != "" && !isMaskedSecret(k, storedKey) {
+		kv[llm.KeyAPIKey] = k
 	}
 	if l.Temperature < 0 || l.Temperature > 2 {
 		fail(c, http.StatusBadRequest, "temperature must be between 0 and 2")
@@ -94,7 +111,9 @@ func (h *Handler) UpdateSettings(c *gin.Context) {
 	}
 	kv[llm.KeyMaxTokens] = strconv.Itoa(l.MaxTokens)
 
-	if g := strings.TrimSpace(in.Push.GoogleServiceAccountJSON); g != "" {
+	if in.Push.ClearGoogleServiceAccount {
+		kv[seo_push.KeyGoogleServiceAccount] = ""
+	} else if g := strings.TrimSpace(in.Push.GoogleServiceAccountJSON); g != "" {
 		var sa struct {
 			ClientEmail string `json:"client_email"`
 			PrivateKey  string `json:"private_key"`
@@ -122,8 +141,8 @@ func (h *Handler) TestLLM(c *gin.Context) {
 	if in.BaseURL != "" {
 		cfg.BaseURL = in.BaseURL
 	}
-	if in.APIKey != "" {
-		cfg.APIKey = in.APIKey
+	if k := strings.TrimSpace(in.APIKey); k != "" && !isMaskedSecret(k, cfg.APIKey) {
+		cfg.APIKey = k
 	}
 	if in.Model != "" {
 		cfg.Model = in.Model

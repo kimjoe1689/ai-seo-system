@@ -38,10 +38,14 @@ func TestTestWebhookEndpoint(t *testing.T) {
 		"domain": "hook.test", "language": "en", "target_market": "global", "push_indexnow": false,
 		"webhook_url": hook.URL, "webhook_secret": "  topsecret  ",
 	}, 201)
-	if site["webhook_secret"] != "topsecret" {
-		t.Fatalf("webhook_secret not stored/trimmed: %v", site["webhook_secret"])
+	if _, leaked := site["webhook_secret"]; leaked {
+		t.Fatalf("webhook_secret leaked in response: %v", site)
 	}
-	path := fmt.Sprintf("/api/v1/sites/%d/test-webhook", int(site["id"].(float64)))
+	if site["has_webhook_secret"] != true || site["webhook_secret_masked"] != "****cret" {
+		t.Fatalf("redacted webhook_secret fields: %v", site)
+	}
+	siteID := int(site["id"].(float64))
+	path := fmt.Sprintf("/api/v1/sites/%d/test-webhook", siteID)
 
 	// Saved settings: signed sample event, receiver answer reported back.
 	res := c.json("POST", path, nil, 200)
@@ -64,11 +68,20 @@ func TestTestWebhookEndpoint(t *testing.T) {
 		t.Errorf("sample payload: %s", r.body)
 	}
 
-	// Unsaved form values override the stored ones; an empty secret means unsigned.
+	// Empty secret in test-webhook falls back to the stored DB secret (signed).
 	status.Store(http.StatusInternalServerError)
 	res = c.json("POST", path, map[string]any{"webhook_url": hook.URL + "/other", "webhook_secret": ""}, 200)
-	if res["ok"] != false || res["status_code"].(float64) != 500 || res["signed"] != false || res["attempts"].(float64) != 1 {
-		t.Errorf("override result: %v", res)
+	if res["ok"] != false || res["status_code"].(float64) != 500 || res["signed"] != true || res["attempts"].(float64) != 1 {
+		t.Errorf("fallback secret test result: %v", res)
+	}
+	if r := <-ch; r.sig != scheduler.Sign("topsecret", r.body) {
+		t.Errorf("expected stored secret signature, got %q", r.sig)
+	}
+
+	// Explicit clear_webhook_secret tests unsigned.
+	res = c.json("POST", path, map[string]any{"webhook_url": hook.URL + "/other", "clear_webhook_secret": true}, 200)
+	if res["signed"] != false {
+		t.Errorf("clear_webhook_secret should send unsigned: %v", res)
 	}
 	if r := <-ch; r.sig != "" {
 		t.Errorf("unsigned test carried a signature: %q", r.sig)
@@ -83,10 +96,25 @@ func TestTestWebhookEndpoint(t *testing.T) {
 		t.Errorf("unreachable result: %v", res)
 	}
 
+	// Verify WebhookLogs recorded all 4 test deliveries (newest first, article_id = 0).
+	logs := c.json("GET", fmt.Sprintf("/api/v1/sites/%d/webhook-logs", siteID), nil, 200)["items"].([]any)
+	if len(logs) != 4 {
+		t.Fatalf("expected 4 webhook logs, got %d", len(logs))
+	}
+	newest := logs[0].(map[string]any)
+	oldest := logs[3].(map[string]any)
+	if newest["article_id"].(float64) != 0 || newest["status_code"].(float64) != 0 || newest["error_msg"] == "" {
+		t.Errorf("newest webhook log: %v", newest)
+	}
+	if oldest["status_code"].(float64) != 200 || oldest["response_snippet"] != `{"message":"Workflow was started"}` {
+		t.Errorf("oldest webhook log: %v", oldest)
+	}
+
 	c.json("POST", path, map[string]any{"webhook_url": ""}, 400)
 	c.json("POST", path, map[string]any{"webhook_url": "ftp://x"}, 400)
 	c.json("POST", "/api/v1/sites/99999/test-webhook", nil, 404)
-	c.json("PUT", fmt.Sprintf("/api/v1/sites/%d", int(site["id"].(float64))), map[string]any{
+	c.json("GET", "/api/v1/sites/99999/webhook-logs", nil, 404)
+	c.json("PUT", fmt.Sprintf("/api/v1/sites/%d", siteID), map[string]any{
 		"domain": "hook.test", "webhook_secret": string(make([]byte, 300)),
 	}, 400)
 }

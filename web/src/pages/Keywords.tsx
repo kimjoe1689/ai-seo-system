@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, Plus, RotateCcw, Search, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react'
+import { Film, Loader2, Plus, RotateCcw, Search, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { EmptyRow, Field, PageHeader, Pagination, StatusBadge, errMsg } from '@/components/common'
@@ -67,7 +67,90 @@ function useDialogSite() {
       </Select>
     </Field>
   )
-  return { id, picker }
+  return { id, site: sites.find((s) => s.id === id), picker }
+}
+
+function DramaExpandDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const invalidate = useInvalidateKeywords()
+  const { id: siteId, site, picker } = useDialogSite()
+  const [text, setText] = useState('')
+  const [cluster, setCluster] = useState('')
+  const [priority, setPriority] = useState(0)
+
+  const market = site?.target_market === 'cn' || (!site?.target_market && site?.language?.toLowerCase().startsWith('zh')) ? 'cn' : 'global'
+  const formulas =
+    market === 'cn'
+      ? ['《剧名》大结局是什么', '《剧名》剧情介绍', '《剧名》演员表男女主是谁', '《剧名》全集分集剧情']
+      : [
+          'where to watch [Drama] full episodes',
+          '[Drama] ending explained',
+          '[Drama] cast and characters',
+          '[Drama] review and plot',
+        ]
+
+  const run = useMutation({
+    mutationFn: () =>
+      api.post<{ market: string; titles: number; generated: number; inserted: number; skipped: number }>('/keywords/expand-drama', {
+        site_id: siteId,
+        text,
+        cluster_group: cluster,
+        priority,
+      }),
+    onSuccess: (r) => {
+      toast.success(`已为 ${r.titles} 部短剧生成 ${r.generated} 个词：新增 ${r.inserted} 个，去重跳过 ${r.skipped} 个`)
+      invalidate()
+      setText('')
+      onOpenChange(false)
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  })
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>短剧剧名一键拓词</DialogTitle>
+          <DialogDescription>每行输入 1 个短剧剧名，按当前站点市场自动套用高意图长尾词公式并去重入库。</DialogDescription>
+        </DialogHeader>
+        {picker}
+        <div className="rounded-md border bg-muted/40 p-3 text-xs">
+          <div className="mb-1.5 flex items-center gap-2 font-medium">
+            <span>当前市场预设公式</span>
+            <Badge variant="outline">{market === 'cn' ? 'CN 中文市场' : 'Global 海外市场'}</Badge>
+          </div>
+          <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
+            {formulas.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+        </div>
+        <Field label="短剧剧名（每行一个）">
+          <Textarea
+            rows={6}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={market === 'cn' ? '契约新娘\n闪婚总裁\n重生之千金归来' : 'Contract Bride\nThe Double Life\nHidden Billionaire'}
+          />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Cluster / 分类（可选）" hint="留空时默认使用每部剧名">
+            <Input value={cluster} onChange={(e) => setCluster(e.target.value)} placeholder="留空则按剧名分组" />
+          </Field>
+          <Field label="优先级" hint="数值越大越优先生成">
+            <Input type="number" value={priority} onChange={(e) => setPriority(Number(e.target.value))} />
+          </Field>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button onClick={() => run.mutate()} disabled={run.isPending || !siteId || !text.trim()}>
+            {run.isPending ? <Loader2 className="animate-spin" /> : <Film />} 一键拓词并入库
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -271,7 +354,7 @@ export default function Keywords() {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [autoPublish, setAutoPublish] = useState(false)
-  const [dialog, setDialog] = useState<'import' | 'expand' | 'add' | null>(null)
+  const [dialog, setDialog] = useState<'import' | 'expand' | 'drama' | 'add' | null>(null)
 
   useEffect(() => {
     setPage(1)
@@ -345,6 +428,9 @@ export default function Keywords() {
             </Button>
             <Button variant="outline" onClick={() => setDialog('import')}>
               <Upload /> Import
+            </Button>
+            <Button variant="outline" onClick={() => setDialog('drama')}>
+              <Film /> 短剧剧名一键拓词
             </Button>
             <Button onClick={() => setDialog('expand')}>
               <Wand2 /> Expand with AI
@@ -469,6 +555,7 @@ export default function Keywords() {
 
       <AddDialog open={dialog === 'add'} onOpenChange={(o) => !o && setDialog(null)} />
       <ImportDialog open={dialog === 'import'} onOpenChange={(o) => !o && setDialog(null)} />
+      <DramaExpandDialog open={dialog === 'drama'} onOpenChange={(o) => !o && setDialog(null)} />
       <ExpandDialog open={dialog === 'expand'} onOpenChange={(o) => !o && setDialog(null)} />
     </div>
   )

@@ -120,6 +120,41 @@ func (r *PushLogRepo) List(siteID, articleID uint, limit int) ([]model.PushLog, 
 	return out, err
 }
 
+// ---------- WebhookLog ----------
+
+type WebhookLogRepo struct{ db *gorm.DB }
+
+func (r *WebhookLogRepo) Create(l *model.WebhookLog) error {
+	l.ResponseSnippet = truncateRunes(l.ResponseSnippet, 500)
+	l.ErrorMsg = truncateRunes(l.ErrorMsg, 1000)
+	return r.db.Create(l).Error
+}
+
+func (r *WebhookLogRepo) ListBySite(siteID uint, limit int) ([]model.WebhookLog, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	var out []model.WebhookLog
+	err := r.db.Where("site_id = ?", siteID).Order("id DESC").Limit(limit).Find(&out).Error
+	return out, err
+}
+
+// PruneBefore deletes webhook delivery logs older than cutoff.
+func (r *WebhookLogRepo) PruneBefore(cutoff time.Time) error {
+	return r.db.Where("created_at < ?", cutoff).Delete(&model.WebhookLog{}).Error
+}
+
+func truncateRunes(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	return string(runes[:max])
+}
+
 // ---------- User ----------
 
 type UserRepo struct{ db *gorm.DB }

@@ -18,26 +18,28 @@ import (
 
 // Repos bundles every repository.
 type Repos struct {
-	DB       *gorm.DB
-	Sites    *SiteRepo
-	Keywords *KeywordRepo
-	Articles *ArticleRepo
-	BotLogs  *BotLogRepo
-	PushLogs *PushLogRepo
-	Users    *UserRepo
-	Settings *SettingRepo
+	DB          *gorm.DB
+	Sites       *SiteRepo
+	Keywords    *KeywordRepo
+	Articles    *ArticleRepo
+	BotLogs     *BotLogRepo
+	PushLogs    *PushLogRepo
+	WebhookLogs *WebhookLogRepo
+	Users       *UserRepo
+	Settings    *SettingRepo
 }
 
 func New(db *gorm.DB) *Repos {
 	return &Repos{
-		DB:       db,
-		Sites:    &SiteRepo{db},
-		Keywords: &KeywordRepo{db},
-		Articles: &ArticleRepo{db},
-		BotLogs:  &BotLogRepo{db},
-		PushLogs: &PushLogRepo{db},
-		Users:    &UserRepo{db},
-		Settings: &SettingRepo{db},
+		DB:          db,
+		Sites:       &SiteRepo{db},
+		Keywords:    &KeywordRepo{db},
+		Articles:    &ArticleRepo{db},
+		BotLogs:     &BotLogRepo{db},
+		PushLogs:    &PushLogRepo{db},
+		WebhookLogs: &WebhookLogRepo{db},
+		Users:       &UserRepo{db},
+		Settings:    &SettingRepo{db},
 	}
 }
 

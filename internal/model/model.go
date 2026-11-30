@@ -37,7 +37,7 @@ type Site struct {
 	PushIndexNow bool   `gorm:"not null" json:"push_indexnow"`
 	PushGoogle   bool   `gorm:"not null" json:"push_google"`
 	PushBaidu    bool   `gorm:"not null" json:"push_baidu"`
-	BaiduToken   string `gorm:"size:128" json:"baidu_token"`
+	BaiduToken   string `gorm:"size:128" json:"-"` // never serialised in plaintext; API returns has_baidu_token / baidu_token_masked
 
 	// Content generation template (see llm.Profiles) and the search market it targets.
 	// New columns stay nullable/defaulted so AutoMigrate works on existing databases.
@@ -59,7 +59,8 @@ type Site struct {
 	AutoSocial bool   `gorm:"not null;default:false" json:"auto_social"`
 	WebhookURL string `gorm:"column:webhook_url;size:1024" json:"webhook_url"`
 	// WebhookSecret signs deliveries: X-Webhook-Signature: sha256=HMAC-SHA256(secret, body).
-	WebhookSecret string `gorm:"column:webhook_secret;size:255" json:"webhook_secret"`
+	// Never serialised in plaintext; API returns has_webhook_secret / webhook_secret_masked.
+	WebhookSecret string `gorm:"column:webhook_secret;size:255" json:"-"`
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -297,6 +298,23 @@ type PushLog struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// ---------- WebhookLog ----------
+
+// WebhookLog records every formal and test webhook delivery for troubleshooting.
+type WebhookLog struct {
+	ID              uint      `gorm:"primaryKey" json:"id"`
+	SiteID          uint      `gorm:"not null;index:idx_wh_site_created" json:"site_id"`
+	ArticleID       uint      `gorm:"index" json:"article_id"` // 0 for manual test deliveries
+	Event           string    `gorm:"size:64;not null" json:"event"`
+	TargetURL       string    `gorm:"size:1024;not null" json:"target_url"`
+	StatusCode      int       `json:"status_code"`
+	DurationMS      int64     `json:"duration_ms"`
+	Attempt         int       `json:"attempt"`
+	ErrorMsg        string    `gorm:"size:1024" json:"error_msg"`
+	ResponseSnippet string    `gorm:"size:512" json:"response_snippet"`
+	CreatedAt       time.Time `gorm:"index:idx_wh_site_created;index" json:"created_at"`
+}
+
 // ---------- User / Setting ----------
 
 type User struct {
@@ -316,7 +334,7 @@ type Setting struct {
 
 // AutoMigrate creates / updates every table.
 func AutoMigrate(db *gorm.DB) error {
-	return db.AutoMigrate(&Site{}, &Keyword{}, &Article{}, &BotLog{}, &PushLog{}, &User{}, &Setting{})
+	return db.AutoMigrate(&Site{}, &Keyword{}, &Article{}, &BotLog{}, &PushLog{}, &WebhookLog{}, &User{}, &Setting{})
 }
 
 // ArticlePath is the public URL path of an article (shared by templates, sitemap and internal links).

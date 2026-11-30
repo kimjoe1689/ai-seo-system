@@ -1,0 +1,66 @@
+# Production Caddyfile for ai-seo-system
+#
+# Automatic HTTPS (Let's Encrypt / ZeroSSL) for:
+#   1. Admin console (independent domain)
+#   2. n8n automation UI & Webhook endpoint (WebSocket supported automatically)
+#   3. Multi-site SEO network (Host header forwarded to Go for tenant routing)
+#
+# Usage:
+#   - Replace example.com / site1.com / site2.com with your real domains.
+#   - If Caddy runs on the host (systemd), keep 127.0.0.1:8080 and 127.0.0.1:5678.
+#   - If Caddy runs inside the same Docker Compose network, change upstreams to
+#     app:8080 and n8n:5678.
+#   - Set N8N_WEBHOOK_URL=https://n8n.example.com/ and N8N_PROXY_HOPS=1 in .env.
+
+{
+	email ops@example.com
+	# Optional: enable On-Demand TLS if you manage dozens of SEO domains dynamically.
+	# Make sure your ask endpoint only approves domains registered in your DB.
+	# on_demand_tls {
+	# 	ask http://127.0.0.1:8080/healthz
+	# }
+}
+
+# Reusable proxy snippet: preserves Host, client IP and original scheme.
+(ai_seo_proxy) {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080 {
+		header_up Host {host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		transport http {
+			# Allow long-running LLM generation / social-pack requests in admin.
+			read_timeout 5m
+		}
+	}
+}
+
+# 1. Admin console (independent domain -> /admin/ and /api/v1/*)
+admin.example.com {
+	# Optional: restrict admin access by IP range or Basic Auth
+	# @blocked not remote_ip 1.2.3.4/32
+	# respond @blocked 403
+	import ai_seo_proxy
+}
+
+# 2. n8n automation (editor WebSocket / SSE + public Webhook endpoint)
+n8n.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:5678 {
+		# Caddy proxies WebSocket Upgrade headers automatically.
+		header_up Host {host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		flush_interval -1
+		transport http {
+			read_timeout 300s
+		}
+	}
+}
+
+# 3. Multi-site SEO network (add every tenant domain here; Caddy issues certs automatically)
+site1.com, www.site1.com, site2.com, www.site2.com {
+	import ai_seo_proxy
+}

@@ -39,6 +39,10 @@ docker compose up -d --build        # app + postgres + redis
 
 `docker-compose.yml` 里有一个注释掉的独立 `worker` 服务,需要时再启用。加上 `--profile automation` 会同时启动 n8n(见下文 Webhook 一节)。
 
+生产反代与自动 HTTPS 模板见 `deploy/` 目录:
+- `deploy/caddy/Caddyfile`:Caddy 自动签发证书,覆盖中控后台独立域名、n8n 独立域名(自动支持 WebSocket)和多站点 SEO 站群(`Host` / `X-Real-IP` / `X-Forwarded-Proto` 透传)。
+- `deploy/nginx/ai-seo.conf`:Nginx + Certbot 对应配置模板(含 n8n WebSocket 升级头)。
+
 停机(`SIGTERM`)时依次:停止接收 HTTP 请求并等待进行中的请求(15 秒) → 停止任务队列 → 排空 Webhook 投递(30 秒) → 写入剩余的爬虫日志。compose 为 app 设置了 `stop_grace_period: 50s`。
 
 ## 多站点与域名
@@ -141,7 +145,19 @@ docker compose up -d --build        # app + postgres + redis
 - 停机时最多等待 30 秒,让排队和进行中的投递完成。
 - 投递语义是"至少一次",可用 `X-AISEO-Delivery`(重试时不变)去重。结果写入文章推送日志(引擎 `webhook`)。
 
-**联调**:站点编辑页 Webhook URL 旁的「发送测试」按钮调用 `POST /api/v1/sites/:id/test-webhook`,用表单里尚未保存的 URL / secret 发送一条模拟的 `article.published`(带 `"test": true`,不重试),返回接收方状态码、耗时和响应摘要。
+**联调与日志**:
+- 站点编辑页 Webhook URL 旁的「发送测试」按钮调用 `POST /api/v1/sites/:id/test-webhook`,用表单里尚未保存的 URL 发送一条模拟的 `article.published`(带 `"test": true`,不重试),返回接收方状态码、耗时和响应摘要。如果表单未填写新的 `webhook_secret`,自动回退使用数据库已保存的密钥签名(显式传 `clear_webhook_secret: true` 则不签名)。
+- 每次正式投递和测试投递都会写入 `webhook_logs` 表(自动迁移,每日自动清理 14 天前的旧日志)。后台站点列表的「投递日志」按钮(`GET /api/v1/sites/:id/webhook-logs`)展示最近 50 条投递记录与响应摘要,方便真实 n8n 联调排错。
+
+**敏感密钥脱敏**:
+- 所有后台 GET 接口均不返回明文密钥(`webhook_secret`、`baidu_token`、`api_key`、Google 服务账号 JSON),仅返回 `has_*` / `*_configured` 布尔值与掩码预览(如 `****a1b2`)。
+- 更新接口(PUT)收到空值或原掩码时**保留数据库原密钥不变**;仅提交新值时覆盖,并支持 `clear_webhook_secret` / `clear_baidu_token` / `clear_api_key` / `clear_google_service_account` 显式清空。
+
+### 短剧剧名一键拓词
+
+关键词页提供「短剧剧名一键拓词」入口(`POST /api/v1/keywords/expand-drama`),每行输入一个剧名,按站点 `target_market` 批量套用高意图长尾词公式并自动去重入库:
+- `cn`:`《剧名》大结局是什么`、`《剧名》剧情介绍`、`《剧名》演员表男女主是谁`、`《剧名》全集分集剧情`
+- `global`:`where to watch [Drama] full episodes`、`[Drama] ending explained`、`[Drama] cast and characters`、`[Drama] review and plot`
 
 ### n8n → Telegram / X
 
@@ -240,5 +256,5 @@ make fmt
 go test -race -count=1 ./...   # 需要 CGO_ENABLED=1 和 gcc(Windows 可用 MinGW-w64)
 ```
 
-目录:`cmd/{server,worker}`、`internal/{config,model,middleware,handler/{api,seo},service/{llm,seo_push,scheduler},repository,app,cache}`、`templates/{_shared,default,magazine,cinema-dark,wiki-guide,editorial-minimal,portal-grid}`、`web/`、`automation/n8n/`、`docs/`。
+目录:`cmd/{server,worker}`、`internal/{config,model,middleware,handler/{api,seo},service/{llm,seo_push,scheduler},repository,app,cache}`、`templates/{_shared,default,magazine,cinema-dark,wiki-guide,editorial-minimal,portal-grid}`、`web/`、`automation/n8n/`、`deploy/{caddy,nginx}/`、`docs/`。
 新增主题:复制 `templates/default` 为新目录,在站点设置里选择即可;缺失模板会回退到默认主题。

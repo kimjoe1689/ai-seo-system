@@ -21,33 +21,55 @@ import (
 )
 
 type siteInput struct {
-	Domain            string `json:"domain"`
-	Name              string `json:"name"`
-	ThemeName         string `json:"theme_name"`
-	TDKTitle          string `json:"tdk_title"`
-	TDKDescription    string `json:"tdk_description"`
-	TDKKeywords       string `json:"tdk_keywords"`
-	Language          string `json:"language"`
-	GoogleAnalyticsID string `json:"google_analytics_id"`
-	IndexNowKey       string `json:"indexnow_key"`
-	Status            string `json:"status"`
-	DailyPublishCount *int   `json:"daily_publish_count"`
-	AutoGenerate      *bool  `json:"auto_generate"`
-	PushIndexNow      *bool  `json:"push_indexnow"`
-	PushGoogle        *bool  `json:"push_google"`
-	PushBaidu         *bool  `json:"push_baidu"`
-	BaiduToken        string `json:"baidu_token"`
-	PromptProfile     string `json:"prompt_profile"`
-	TargetMarket      string `json:"target_market"`
-	CTATitle          string `json:"cta_title"`
-	CTAButtonText     string `json:"cta_button_text"`
-	CTAURL            string `json:"cta_url"`
-	MetaPixelID       string `json:"meta_pixel_id"`
-	TikTokPixelID     string `json:"tiktok_pixel_id"`
-	CustomHeadCode    string `json:"custom_head_code"`
-	WebhookURL        string `json:"webhook_url"`
-	WebhookSecret     string `json:"webhook_secret"`
-	AutoSocial        *bool  `json:"auto_social"`
+	Domain             string `json:"domain"`
+	Name               string `json:"name"`
+	ThemeName          string `json:"theme_name"`
+	TDKTitle           string `json:"tdk_title"`
+	TDKDescription     string `json:"tdk_description"`
+	TDKKeywords        string `json:"tdk_keywords"`
+	Language           string `json:"language"`
+	GoogleAnalyticsID  string `json:"google_analytics_id"`
+	IndexNowKey        string `json:"indexnow_key"`
+	Status             string `json:"status"`
+	DailyPublishCount  *int   `json:"daily_publish_count"`
+	AutoGenerate       *bool  `json:"auto_generate"`
+	PushIndexNow       *bool  `json:"push_indexnow"`
+	PushGoogle         *bool  `json:"push_google"`
+	PushBaidu          *bool  `json:"push_baidu"`
+	BaiduToken         string `json:"baidu_token"`
+	ClearBaiduToken    bool   `json:"clear_baidu_token"`
+	PromptProfile      string `json:"prompt_profile"`
+	TargetMarket       string `json:"target_market"`
+	CTATitle           string `json:"cta_title"`
+	CTAButtonText      string `json:"cta_button_text"`
+	CTAURL             string `json:"cta_url"`
+	MetaPixelID        string `json:"meta_pixel_id"`
+	TikTokPixelID      string `json:"tiktok_pixel_id"`
+	CustomHeadCode     string `json:"custom_head_code"`
+	WebhookURL         string `json:"webhook_url"`
+	WebhookSecret      string `json:"webhook_secret"`
+	ClearWebhookSecret bool   `json:"clear_webhook_secret"`
+	AutoSocial         *bool  `json:"auto_social"`
+}
+
+// siteResponse is the redacted JSON view returned by site APIs. Plaintext
+// secrets (baidu_token, webhook_secret) are never returned.
+type siteResponse struct {
+	model.Site
+	HasBaiduToken       bool   `json:"has_baidu_token"`
+	BaiduTokenMasked    string `json:"baidu_token_masked"`
+	HasWebhookSecret    bool   `json:"has_webhook_secret"`
+	WebhookSecretMasked string `json:"webhook_secret_masked"`
+}
+
+func redactSite(s model.Site) siteResponse {
+	return siteResponse{
+		Site:                s,
+		HasBaiduToken:       s.BaiduToken != "",
+		BaiduTokenMasked:    maskKey(s.BaiduToken),
+		HasWebhookSecret:    s.WebhookSecret != "",
+		WebhookSecretMasked: maskKey(s.WebhookSecret),
+	}
 }
 
 const (
@@ -166,7 +188,11 @@ func (h *Handler) applySite(s *model.Site, in *siteInput) string {
 	if in.PushBaidu != nil {
 		s.PushBaidu = *in.PushBaidu
 	}
-	s.BaiduToken = strings.TrimSpace(in.BaiduToken)
+	if in.ClearBaiduToken {
+		s.BaiduToken = ""
+	} else if v := strings.TrimSpace(in.BaiduToken); v != "" && !isMaskedSecret(v, s.BaiduToken) {
+		s.BaiduToken = v
+	}
 
 	if p := strings.TrimSpace(in.PromptProfile); p != "" {
 		if !llm.IsProfile(p) {
@@ -216,9 +242,13 @@ func (h *Handler) applySite(s *model.Site, in *siteInput) string {
 	if s.WebhookURL != "" && !validCTAURL(s.WebhookURL) {
 		return "webhook_url must be an absolute http(s) URL"
 	}
-	s.WebhookSecret = strings.TrimSpace(in.WebhookSecret)
-	if len(s.WebhookSecret) > maxWebhookSecret {
-		return "webhook_secret is too long (max 255 bytes)"
+	if in.ClearWebhookSecret {
+		s.WebhookSecret = ""
+	} else if v := strings.TrimSpace(in.WebhookSecret); v != "" && !isMaskedSecret(v, s.WebhookSecret) {
+		if len(v) > maxWebhookSecret {
+			return "webhook_secret is too long (max 255 bytes)"
+		}
+		s.WebhookSecret = v
 	}
 	if in.AutoSocial != nil {
 		s.AutoSocial = *in.AutoSocial
@@ -242,7 +272,11 @@ func (h *Handler) ListSites(c *gin.Context) {
 		serverError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": sites})
+	out := make([]siteResponse, len(sites))
+	for i, s := range sites {
+		out[i] = redactSite(s)
+	}
+	c.JSON(http.StatusOK, gin.H{"items": out})
 }
 
 func (h *Handler) GetSite(c *gin.Context) {
@@ -255,7 +289,7 @@ func (h *Handler) GetSite(c *gin.Context) {
 		dbError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, s)
+	c.JSON(http.StatusOK, redactSite(*s))
 }
 
 func (h *Handler) CreateSite(c *gin.Context) {
@@ -275,7 +309,7 @@ func (h *Handler) CreateSite(c *gin.Context) {
 		return
 	}
 	h.flushSiteCaches(s.ID)
-	c.JSON(http.StatusCreated, s)
+	c.JSON(http.StatusCreated, redactSite(*s))
 }
 
 func (h *Handler) UpdateSite(c *gin.Context) {
@@ -302,20 +336,22 @@ func (h *Handler) UpdateSite(c *gin.Context) {
 		return
 	}
 	h.flushSiteCaches(s.ID)
-	c.JSON(http.StatusOK, s)
+	c.JSON(http.StatusOK, redactSite(*s))
 }
 
 // TestWebhook sends a sample article.published event ("test": true) to the
 // site's webhook and reports what the receiver answered. The edit form may
-// pass its unsaved webhook_url / webhook_secret to test them before saving.
+// pass its unsaved webhook_url / webhook_secret; an empty secret falls back
+// to the stored webhook_secret unless clear_webhook_secret is true.
 func (h *Handler) TestWebhook(c *gin.Context) {
 	id, ok := idParam(c)
 	if !ok {
 		return
 	}
 	var in struct {
-		WebhookURL    *string `json:"webhook_url"`
-		WebhookSecret *string `json:"webhook_secret"`
+		WebhookURL         *string `json:"webhook_url"`
+		WebhookSecret      *string `json:"webhook_secret"`
+		ClearWebhookSecret bool    `json:"clear_webhook_secret"`
 	}
 	if err := c.ShouldBindJSON(&in); err != nil && !errors.Is(err, io.EOF) {
 		fail(c, http.StatusBadRequest, "invalid request body")
@@ -330,8 +366,12 @@ func (h *Handler) TestWebhook(c *gin.Context) {
 	if in.WebhookURL != nil {
 		target.URL = strings.TrimSpace(*in.WebhookURL)
 	}
-	if in.WebhookSecret != nil {
-		target.Secret = strings.TrimSpace(*in.WebhookSecret)
+	if in.ClearWebhookSecret {
+		target.Secret = ""
+	} else if in.WebhookSecret != nil {
+		if v := strings.TrimSpace(*in.WebhookSecret); v != "" && !isMaskedSecret(v, site.WebhookSecret) {
+			target.Secret = v
+		}
 	}
 	switch {
 	case target.URL == "":
@@ -347,6 +387,24 @@ func (h *Handler) TestWebhook(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), scheduler.WebhookTimeout+5*time.Second)
 	defer cancel()
 	c.JSON(http.StatusOK, h.svc.TestWebhook(ctx, site, target))
+}
+
+// ListWebhookLogs returns the latest 50 webhook delivery logs for one site.
+func (h *Handler) ListWebhookLogs(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	if _, err := h.repos.Sites.Get(id); err != nil {
+		dbError(c, err)
+		return
+	}
+	logs, err := h.repos.WebhookLogs.ListBySite(id, 50)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": logs})
 }
 
 func (h *Handler) DeleteSite(c *gin.Context) {

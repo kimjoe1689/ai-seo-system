@@ -400,6 +400,7 @@ func (s *Service) HandleWebhook(ctx context.Context, p WebhookTask) error {
 	defer cancel()
 	payload := buildWebhookPayload(p.Event, site, art, s.SiteBaseURL(site)+model.ArticlePath(art.Slug))
 	res := s.Webhooks.Send(ctx, WebhookTarget{URL: site.WebhookURL, Secret: site.WebhookSecret}, payload)
+	s.recordWebhookLog(site.ID, art.ID, p.Event, site.WebhookURL, res)
 	_ = s.Repos.PushLogs.Create(&model.PushLog{
 		SiteID: site.ID, ArticleID: art.ID, Engine: "webhook", URL: site.WebhookURL, Success: res.OK,
 		Response: p.Event + ": " + res.Summary(),
@@ -410,9 +411,29 @@ func (s *Service) HandleWebhook(ctx context.Context, p WebhookTask) error {
 	return nil
 }
 
-// TestWebhook sends one sample article.published event (no retries) to target.
+// TestWebhook sends one sample article.published event (no retries) to target
+// and records the result in WebhookLog (article_id = 0).
 func (s *Service) TestWebhook(ctx context.Context, site *model.Site, target WebhookTarget) DeliveryResult {
-	return s.Webhooks.SendOnce(ctx, target, BuildTestWebhookPayload(site, s.SiteBaseURL(site)))
+	res := s.Webhooks.SendOnce(ctx, target, BuildTestWebhookPayload(site, s.SiteBaseURL(site)))
+	s.recordWebhookLog(site.ID, 0, EventArticlePublished, target.URL, res)
+	return res
+}
+
+func (s *Service) recordWebhookLog(siteID, articleID uint, event, targetURL string, res DeliveryResult) {
+	if s.Repos == nil || s.Repos.WebhookLogs == nil {
+		return
+	}
+	_ = s.Repos.WebhookLogs.Create(&model.WebhookLog{
+		SiteID:          siteID,
+		ArticleID:       articleID,
+		Event:           event,
+		TargetURL:       targetURL,
+		StatusCode:      res.StatusCode,
+		DurationMS:      res.DurationMS,
+		Attempt:         res.Attempts,
+		ErrorMsg:        res.Error,
+		ResponseSnippet: res.Response,
+	})
 }
 
 func (s *Service) Unpublish(articleID uint) error {
@@ -549,5 +570,10 @@ func (s *Service) maybePrune(now time.Time) {
 	cutoff := now.AddDate(0, 0, -90).Format("2006-01-02")
 	if err := s.Repos.BotLogs.PruneBefore(cutoff); err != nil {
 		log.Printf("[tick] prune bot logs: %v", err)
+	}
+	if s.Repos.WebhookLogs != nil {
+		if err := s.Repos.WebhookLogs.PruneBefore(now.AddDate(0, 0, -14)); err != nil {
+			log.Printf("[tick] prune webhook logs: %v", err)
+		}
 	}
 }

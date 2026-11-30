@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, Loader2, XCircle, Zap } from 'lucide-react'
+import { CheckCircle2, Loader2, X, XCircle, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Field, PageHeader, errMsg } from '@/components/common'
@@ -30,6 +30,7 @@ function LLMTab({ settings }: { settings: SettingsData }) {
   const qc = useQueryClient()
   const [baseUrl, setBaseUrl] = useState(settings.llm.base_url)
   const [apiKey, setApiKey] = useState('')
+  const [clearKey, setClearKey] = useState(false)
   const [model, setModel] = useState(settings.llm.model)
   const [temperature, setTemperature] = useState(settings.llm.temperature)
   const [maxTokens, setMaxTokens] = useState(settings.llm.max_tokens)
@@ -38,12 +39,13 @@ function LLMTab({ settings }: { settings: SettingsData }) {
   const save = useMutation({
     mutationFn: () =>
       api.put<SettingsData>('/settings', {
-        llm: { base_url: baseUrl, api_key: apiKey, model, temperature, max_tokens: maxTokens },
+        llm: { base_url: baseUrl, api_key: apiKey, clear_api_key: clearKey, model, temperature, max_tokens: maxTokens },
         content: { cover_image_template: settings.content.cover_image_template },
       }),
     onSuccess: () => {
       toast.success('LLM settings saved')
       setApiKey('')
+      setClearKey(false)
       qc.invalidateQueries({ queryKey: ['settings'] })
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -86,10 +88,42 @@ function LLMTab({ settings }: { settings: SettingsData }) {
           </Field>
           <Field
             label="API key"
-            hint={settings.llm.api_key_set ? `Stored: ${settings.llm.api_key_masked}. Leave empty to keep it.` : 'Not configured yet'}
+            hint={
+              clearKey
+                ? '保存后将清除已配置的 API Key'
+                : settings.llm.api_key_set
+                  ? `已配置 (${settings.llm.api_key_masked})，留空保持不变`
+                  : 'Not configured yet'
+            }
             className="sm:col-span-2"
           >
-            <Input type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="sk-…" />
+            <div className="flex gap-2">
+              <Input
+                type="password"
+                autoComplete="off"
+                value={apiKey}
+                onChange={(e) => {
+                  setApiKey(e.target.value)
+                  setClearKey(false)
+                }}
+                placeholder={
+                  settings.llm.api_key_set && !clearKey ? `已配置 (${settings.llm.api_key_masked})，留空保持不变` : 'sk-…'
+                }
+              />
+              {settings.llm.api_key_set && !clearKey && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="shrink-0 text-destructive"
+                  onClick={() => {
+                    setApiKey('')
+                    setClearKey(true)
+                  }}
+                >
+                  <X /> 清除密钥
+                </Button>
+              )}
+            </div>
           </Field>
           <Field label="Model">
             <Input value={model} onChange={(e) => setModel(e.target.value)} />
@@ -150,6 +184,21 @@ function PushTab({ settings }: { settings: SettingsData }) {
     onError: (e) => toast.error(errMsg(e)),
   })
 
+  const clear = useMutation({
+    mutationFn: () =>
+      api.put('/settings', {
+        llm: { ...settings.llm, api_key: '' },
+        push: { clear_google_service_account: true },
+        content: settings.content,
+      }),
+    onSuccess: () => {
+      toast.success('Google credentials cleared')
+      setJson('')
+      qc.invalidateQueries({ queryKey: ['settings'] })
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  })
+
   return (
     <Card>
       <CardHeader>
@@ -164,15 +213,32 @@ function PushTab({ settings }: { settings: SettingsData }) {
           label="Google Indexing API service account (JSON)"
           hint={
             settings.push.google_configured
-              ? `Configured for ${settings.push.google_client_email}. Paste a new JSON to replace it.`
+              ? `已配置 (${settings.push.google_client_email})，留空保持不变。粘贴新 JSON 可覆盖。`
               : 'Create a service account, enable the Indexing API, and add its email as an Owner in Search Console.'
           }
         >
-          <Textarea rows={8} className="font-mono text-xs" value={json} onChange={(e) => setJson(e.target.value)} placeholder='{"type":"service_account","client_email":"…","private_key":"…"}' />
+          <Textarea
+            rows={8}
+            className="font-mono text-xs"
+            value={json}
+            onChange={(e) => setJson(e.target.value)}
+            placeholder={
+              settings.push.google_configured
+                ? `已配置 (${settings.push.google_client_email})，留空保持不变`
+                : '{"type":"service_account","client_email":"…","private_key":"…"}'
+            }
+          />
         </Field>
-        <Button onClick={() => save.mutate()} disabled={save.isPending || !json.trim()}>
-          {save.isPending && <Loader2 className="animate-spin" />} Save credentials
-        </Button>
+        <div className="flex gap-2">
+          <Button onClick={() => save.mutate()} disabled={save.isPending || !json.trim()}>
+            {save.isPending && <Loader2 className="animate-spin" />} Save credentials
+          </Button>
+          {settings.push.google_configured && (
+            <Button variant="ghost" className="text-destructive" onClick={() => clear.mutate()} disabled={clear.isPending}>
+              {clear.isPending ? <Loader2 className="animate-spin" /> : <X />} 清除凭证
+            </Button>
+          )}
+        </div>
       </CardContent>
     </Card>
   )

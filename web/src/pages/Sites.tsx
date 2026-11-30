@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, ExternalLink, Eye, EyeOff, KeyRound, Loader2, Pencil, Plus, Send, Trash2, XCircle } from 'lucide-react'
+import { CheckCircle2, ExternalLink, Eye, EyeOff, KeyRound, Loader2, Pencil, Plus, RefreshCw, ScrollText, Send, Trash2, X, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { EmptyRow, Field, PageHeader, StatusBadge, errMsg } from '@/components/common'
@@ -14,8 +14,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { api } from '@/lib/api'
-import type { Market, PromptProfile, Site, SiteInput, WebhookTestResult } from '@/lib/types'
-import { siteURL } from '@/lib/utils'
+import type { Market, PromptProfile, Site, SiteInput, WebhookLog, WebhookTestResult } from '@/lib/types'
+import { formatDateTime, siteURL } from '@/lib/utils'
 
 function usePromptProfiles() {
   const { data } = useQuery({
@@ -122,7 +122,13 @@ function SiteDialog({ site, open, onOpenChange }: { site: Site | null; open: boo
   const profiles = usePromptProfiles()
 
   useEffect(() => {
-    if (open) setForm(site ? { ...site } : EMPTY)
+    if (open) {
+      setForm(
+        site
+          ? { ...site, baidu_token: '', clear_baidu_token: false, webhook_secret: '', clear_webhook_secret: false }
+          : EMPTY,
+      )
+    }
   }, [open, site])
 
   const profile = profiles.find((p) => p.id === (form.prompt_profile || 'default'))
@@ -152,14 +158,17 @@ function SiteDialog({ site, open, onOpenChange }: { site: Site | null; open: boo
     }
   }, [open])
   // Sends the values currently in the form, so they can be checked before saving.
+  // Empty webhook_secret falls back to the stored DB secret unless cleared.
   const testHook = useMutation({
     mutationFn: () =>
       api.post<WebhookTestResult>(`/sites/${site!.id}/test-webhook`, {
         webhook_url: form.webhook_url ?? '',
         webhook_secret: form.webhook_secret ?? '',
+        clear_webhook_secret: Boolean(form.clear_webhook_secret),
       }),
     onSuccess: (r) => {
       setHookResult(r)
+      qc.invalidateQueries({ queryKey: ['webhook-logs', site?.id] })
       if (r.ok) toast.success(`Webhook answered HTTP ${r.status_code}`)
       else toast.error(r.status_code ? `Webhook answered HTTP ${r.status_code}` : 'Webhook unreachable')
     },
@@ -357,7 +366,13 @@ function SiteDialog({ site, open, onOpenChange }: { site: Site | null; open: boo
           </Field>
           <Field
             label="Webhook secret (optional)"
-            hint="Signs every delivery: X-Webhook-Signature: sha256=HMAC-SHA256(secret, raw body)"
+            hint={
+              form.clear_webhook_secret
+                ? '保存后将清除现有密钥（发送未签名请求）'
+                : site?.has_webhook_secret
+                  ? `已配置 (${site.webhook_secret_masked})，留空保持不变。X-Webhook-Signature: sha256=HMAC-SHA256(secret, body)`
+                  : 'Signs every delivery: X-Webhook-Signature: sha256=HMAC-SHA256(secret, raw body)'
+            }
             className="sm:col-span-2"
           >
             <div className="flex gap-2">
@@ -365,15 +380,35 @@ function SiteDialog({ site, open, onOpenChange }: { site: Site | null; open: boo
                 type={showSecret ? 'text' : 'password'}
                 autoComplete="new-password"
                 value={form.webhook_secret ?? ''}
-                onChange={(e) => set('webhook_secret', e.target.value)}
-                placeholder="leave empty to send unsigned"
+                onChange={(e) => setForm((f) => ({ ...f, webhook_secret: e.target.value, clear_webhook_secret: false }))}
+                placeholder={
+                  site?.has_webhook_secret && !form.clear_webhook_secret
+                    ? `已配置 (${site.webhook_secret_masked})，留空保持不变`
+                    : '留空则不签名'
+                }
               />
               <Button type="button" variant="ghost" size="icon" onClick={() => setShowSecret((v) => !v)} title={showSecret ? 'Hide' : 'Show'}>
                 {showSecret ? <EyeOff /> : <Eye />}
               </Button>
-              <Button type="button" variant="outline" className="shrink-0" onClick={() => set('webhook_secret', randomSecret())}>
+              <Button
+                type="button"
+                variant="outline"
+                className="shrink-0"
+                onClick={() => setForm((f) => ({ ...f, webhook_secret: randomSecret(), clear_webhook_secret: false }))}
+              >
                 <KeyRound /> Generate
               </Button>
+              {site?.has_webhook_secret && !form.clear_webhook_secret && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="shrink-0 text-destructive"
+                  onClick={() => setForm((f) => ({ ...f, webhook_secret: '', clear_webhook_secret: true }))}
+                  title="清除已保存的 Webhook 密钥"
+                >
+                  <X /> 清除密钥
+                </Button>
+              )}
             </div>
           </Field>
         </div>
@@ -392,8 +427,40 @@ function SiteDialog({ site, open, onOpenChange }: { site: Site | null; open: boo
               <Switch checked={Boolean(form[key])} onCheckedChange={(v) => set(key, v)} />
             </div>
           ))}
-          <Field label="Baidu push token" className="sm:col-span-2">
-            <Input value={form.baidu_token ?? ''} onChange={(e) => set('baidu_token', e.target.value)} />
+          <Field
+            label="Baidu push token"
+            hint={
+              form.clear_baidu_token
+                ? '保存后将清除现有百度推送 Token'
+                : site?.has_baidu_token
+                  ? `已配置 (${site.baidu_token_masked})，留空保持不变`
+                  : undefined
+            }
+            className="sm:col-span-2"
+          >
+            <div className="flex gap-2">
+              <Input
+                type="password"
+                autoComplete="new-password"
+                value={form.baidu_token ?? ''}
+                onChange={(e) => setForm((f) => ({ ...f, baidu_token: e.target.value, clear_baidu_token: false }))}
+                placeholder={
+                  site?.has_baidu_token && !form.clear_baidu_token
+                    ? `已配置 (${site.baidu_token_masked})，留空保持不变`
+                    : '输入百度主动推送 Token'
+                }
+              />
+              {site?.has_baidu_token && !form.clear_baidu_token && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="shrink-0 text-destructive"
+                  onClick={() => setForm((f) => ({ ...f, baidu_token: '', clear_baidu_token: true }))}
+                >
+                  <X /> 清除密钥
+                </Button>
+              )}
+            </div>
           </Field>
           <div className="flex items-center justify-between gap-3 sm:col-span-2">
             <Label>Site enabled</Label>
@@ -417,11 +484,83 @@ function SiteDialog({ site, open, onOpenChange }: { site: Site | null; open: boo
   )
 }
 
+function WebhookLogsDialog({ site, onClose }: { site: Site | null; onClose: () => void }) {
+  const { data, isLoading, isFetching, refetch } = useQuery({
+    queryKey: ['webhook-logs', site?.id],
+    queryFn: () => api.get<{ items: WebhookLog[] }>(`/sites/${site!.id}/webhook-logs`),
+    enabled: Boolean(site),
+  })
+  const logs = data?.items ?? []
+
+  return (
+    <Dialog open={Boolean(site)} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-4xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center justify-between gap-2 pr-6">
+            <span>Webhook 投递日志 · {site?.domain}</span>
+            <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+              {isFetching ? <Loader2 className="animate-spin" /> : <RefreshCw />} 刷新
+            </Button>
+          </DialogTitle>
+          <DialogDescription>最近 50 条正式投递与测试投递记录（系统每日自动清理 14 天前的旧日志）。</DialogDescription>
+        </DialogHeader>
+
+        {isLoading ? (
+          <div className="flex h-40 items-center justify-center text-muted-foreground">
+            <Loader2 className="animate-spin" />
+          </div>
+        ) : logs.length === 0 ? (
+          <div className="py-12 text-center text-sm text-muted-foreground">暂无投递记录。可在站点编辑页点击「发送测试」联调。</div>
+        ) : (
+          <div className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
+            {logs.map((l) => {
+              const ok = l.status_code >= 200 && l.status_code < 300
+              return (
+                <div key={l.id} className="space-y-1.5 rounded-md border p-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={ok ? 'success' : 'destructive'}>{l.status_code ? `HTTP ${l.status_code}` : '网络错误'}</Badge>
+                    <Badge variant="outline">{l.event}</Badge>
+                    {l.article_id === 0 ? (
+                      <Badge variant="warning">TEST</Badge>
+                    ) : (
+                      <span className="text-muted-foreground">文章 #{l.article_id}</span>
+                    )}
+                    <span className="text-muted-foreground">
+                      {l.attempt} 次尝试 · {l.duration_ms} ms
+                    </span>
+                    <span className="ml-auto text-muted-foreground">{formatDateTime(l.created_at)}</span>
+                  </div>
+                  <p className="truncate font-mono text-muted-foreground" title={l.target_url}>
+                    {l.target_url}
+                  </p>
+                  {l.error_msg && <p className="break-all text-destructive">{l.error_msg}</p>}
+                  {l.response_snippet && (
+                    <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all rounded bg-muted/60 p-2 font-mono">
+                      {l.response_snippet}
+                    </pre>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export default function Sites() {
   const qc = useQueryClient()
   const { data, isLoading } = useQuery({ queryKey: ['sites'], queryFn: () => api.get<{ items: Site[] }>('/sites') })
   const [editing, setEditing] = useState<Site | null>(null)
   const [open, setOpen] = useState(false)
+  const [logsFor, setLogsFor] = useState<Site | null>(null)
   const profiles = usePromptProfiles()
 
   const del = useMutation({
@@ -510,6 +649,9 @@ export default function Sites() {
                     <StatusBadge status={s.status} />
                   </TableCell>
                   <TableCell className="text-right">
+                    <Button variant="ghost" size="icon" title="Webhook 投递日志" onClick={() => setLogsFor(s)}>
+                      <ScrollText />
+                    </Button>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -540,6 +682,7 @@ export default function Sites() {
         </CardContent>
       </Card>
       <SiteDialog site={editing} open={open} onOpenChange={setOpen} />
+      <WebhookLogsDialog site={logsFor} onClose={() => setLogsFor(null)} />
     </div>
   )
 }
