@@ -3,6 +3,8 @@ package app
 import (
 	"net/http"
 	"testing"
+
+	"github.com/woo/ai-seo-system/internal/middleware"
 )
 
 func TestPasswordChangeRevokesOldTokens(t *testing.T) {
@@ -40,6 +42,33 @@ func TestLogoutRevokesToken(t *testing.T) {
 	c.token = token
 	if w := c.do("GET", "/api/v1/sites", nil, ""); w.Code != http.StatusUnauthorized {
 		t.Fatalf("logged-out token must be rejected, got %d", w.Code)
+	}
+}
+
+func TestLoginSetsHttpOnlyCookie(t *testing.T) {
+	_, c := newTestApp(t)
+	c.token = ""
+	w := c.do("POST", "/api/v1/auth/login", map[string]string{"username": "admin", "password": "password123"}, "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("login status %d: %s", w.Code, w.Body.String())
+	}
+	var authCookie *http.Cookie
+	for _, cookie := range w.Result().Cookies() {
+		if cookie.Name == middleware.AuthCookieName {
+			authCookie = cookie
+			break
+		}
+	}
+	if authCookie == nil {
+		t.Fatal("login response missing auth cookie")
+	}
+	if !authCookie.HttpOnly || authCookie.Path != "/api/" {
+		t.Fatalf("cookie flags: %+v", authCookie)
+	}
+	c.token = ""
+	me := c.doWithCookie("GET", "/api/v1/auth/me", authCookie)
+	if me.Code != http.StatusOK {
+		t.Fatalf("cookie session: status %d body %s", me.Code, me.Body.String())
 	}
 }
 

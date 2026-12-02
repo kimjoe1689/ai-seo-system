@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { Loader2 } from 'lucide-react'
 
 import { Layout } from '@/components/layout'
 import { useAuth } from '@/lib/auth'
@@ -10,9 +12,21 @@ import Login from '@/pages/Login'
 import Settings from '@/pages/Settings'
 import Sites from '@/pages/Sites'
 
+function AuthBoot({ children }: { children: ReactNode }) {
+  const { status } = useAuth()
+  if (status === 'loading') {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-muted-foreground">
+        <Loader2 className="h-6 w-6 animate-spin" />
+      </div>
+    )
+  }
+  return <>{children}</>
+}
+
 function Protected() {
-  const { token } = useAuth()
-  if (!token) return <Navigate to="/login" replace />
+  const { status } = useAuth()
+  if (status !== 'authenticated') return <Navigate to="/login" replace />
   return (
     <SiteProvider>
       <Layout />
@@ -22,16 +36,18 @@ function Protected() {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route element={<Protected />}>
-        <Route index element={<Dashboard />} />
-        <Route path="sites" element={<Sites />} />
-        <Route path="keywords" element={<Keywords />} />
-        <Route path="articles" element={<Articles />} />
-        <Route path="settings" element={<Settings />} />
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <AuthBoot>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route element={<Protected />}>
+          <Route index element={<Dashboard />} />
+          <Route path="sites" element={<Sites />} />
+          <Route path="keywords" element={<Keywords />} />
+          <Route path="articles" element={<Articles />} />
+          <Route path="settings" element={<Settings />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </AuthBoot>
   )
 }

@@ -1,13 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { api, tokenStore } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
+
+type AuthStatus = 'loading' | 'authenticated' | 'anonymous'
 
 interface AuthState {
-  token: string | null
+  status: AuthStatus
   username: string | null
   login: (username: string, password: string) => Promise<void>
-  /** Clears the local session only (used when the server already rejected the token). */
+  /** Clears the local session only (used when the server already rejected the cookie). */
   logout: () => void
   /** User-initiated sign out: revokes the token on the server, then clears the local session. */
   signOut: () => Promise<void>
@@ -15,16 +17,17 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null)
 
+const USER_KEY = 'aiseo_user'
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
-  const [token, setToken] = useState<string | null>(tokenStore.get())
-  const [username, setUsername] = useState<string | null>(localStorage.getItem('aiseo_user'))
+  const [status, setStatus] = useState<AuthStatus>('loading')
+  const [username, setUsername] = useState<string | null>(null)
 
   const logout = useCallback(() => {
-    tokenStore.clear()
-    localStorage.removeItem('aiseo_user')
-    setToken(null)
+    localStorage.removeItem(USER_KEY)
     setUsername(null)
+    setStatus('anonymous')
     qc.clear()
   }, [qc])
 
@@ -33,15 +36,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('aiseo:unauthorized', logout)
   }, [logout])
 
+  // Refresh must validate the HttpOnly cookie via the backend — never trust a cached username alone.
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const me = await api.get<{ id: number; username: string }>('/auth/me')
+        if (cancelled) return
+        localStorage.setItem(USER_KEY, me.username)
+        setUsername(me.username)
+        setStatus('authenticated')
+      } catch (err) {
+        if (cancelled) return
+        localStorage.removeItem(USER_KEY)
+        setUsername(null)
+        setStatus('anonymous')
+        if (!(err instanceof ApiError && err.status === 401)) {
+          // Network / 5xx: still treat as logged out for the console gate.
+          console.warn('auth bootstrap failed', err)
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const login = useCallback(async (u: string, p: string) => {
-    const res = await api.post<{ token: string; user: { username: string } }>('/auth/login', {
+    const res = await api.post<{ user: { username: string } }>('/auth/login', {
       username: u,
       password: p,
     })
-    tokenStore.set(res.token)
-    localStorage.setItem('aiseo_user', res.user.username)
-    setToken(res.token)
+    localStorage.setItem(USER_KEY, res.user.username)
     setUsername(res.user.username)
+    setStatus('authenticated')
   }, [])
 
   const signOut = useCallback(async () => {
@@ -54,8 +82,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [logout])
 
   const value = useMemo(
-    () => ({ token, username, login, logout, signOut }),
-    [token, username, login, logout, signOut],
+    () => ({ status, username, login, logout, signOut }),
+    [status, username, login, logout, signOut],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

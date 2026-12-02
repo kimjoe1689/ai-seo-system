@@ -106,10 +106,12 @@ func (a *App) Router() *gin.Engine {
 		r.Use(gin.Logger())
 	}
 	r.Use(middleware.CORS(a.Cfg.CORSOrigins))
+	r.Use(middleware.SecurityHeaders())
 	r.Use(middleware.SiteResolver(a.Repos, a.Cache)) // tenant routing by Host
 	r.Use(a.BotLog.Middleware())                     // crawler analytics
 
 	r.GET("/healthz", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
+	r.GET("/readyz", a.readyz)
 
 	api.New(a.Cfg, a.Repos, a.Cache, a.Svc, a.Renderer).Register(r)
 	registerAdmin(r, a.Cfg.AdminDistDir)

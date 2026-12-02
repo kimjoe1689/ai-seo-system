@@ -181,7 +181,7 @@ docker compose up -d --build        # app + postgres + redis
 
 ## 技术 SEO
 
-- 按 Host 动态生成并缓存的 sitemap 和 robots.txt
+- 按 Host 动态生成并缓存的 sitemap 和 robots.txt;单站 URL 超过 5 万条时,`/sitemap.xml` 自动变为 sitemap index,分页为 `/sitemap-1.xml` …
 - Article、FAQPage、BreadcrumbList JSON-LD、canonical
 - 6 套主题共用 `templates/_shared/seo.html`:`robots max-image-preview:large`(Google Discover 大图)、完整 OG(title / description / type / url / image / site_name,文章页带 `article:*`)和 Twitter Card(`summary_large_image`)
 - 文章没有封面时,`og:image` 使用按域名配色自动生成的 1200×630 占位图 `/og-default.png`;想上 Discover 建议配置真实封面
@@ -226,15 +226,19 @@ robots.txt 中会注释注明 llms.txt 地址;页面 `<head>` 带 RSS/Atom 的 `
 
 | 变量 | 说明 |
 | --- | --- |
-| `APP_ENV` | `dev` / `prod`;prod 下若 `JWT_SECRET` 或 `ADMIN_PASSWORD` 仍是默认值、或 `ADMIN_PASSWORD` 少于 12 位,会拒绝启动 |
+| `APP_ENV` | `dev` / `prod`;prod 下若 `JWT_SECRET` / `ADMIN_PASSWORD` 仍是默认值、`ADMIN_PASSWORD` 少于 12 位、或未设置 `REDIS_ADDR`,会拒绝启动 |
 | `APP_ADDR` | 监听地址,默认 `:8080` |
 | `DB_DRIVER` / `DB_DSN` | `sqlite`(默认)或 `postgres` |
-| `REDIS_ADDR` | 为空则使用进程内队列;设置后使用 Asynq |
+| `REDIS_ADDR` | 为空则使用进程内队列(仅非 prod);设置后使用 Asynq |
 | `EMBED_WORKER` | 在 server 进程内运行任务消费者(默认开) |
 | `JWT_SECRET` / `ADMIN_USER` / `ADMIN_PASSWORD` | 后台认证。修改密码或点击"退出"会使已签发的 token 全部失效 |
 | `TRUSTED_PROXIES` | 可信反代的 IP/CIDR,只有来自这些地址的 `X-Forwarded-For` 才会被采信(用于登录限流和爬虫日志的客户端 IP)。默认覆盖回环与私网地址 |
 
+**后台会话**:JWT 下发为 HttpOnly cookie(`aiseo_token`, `Path=/api/`, `SameSite=Lax`,HTTPS 时带 `Secure`)。管理端刷新页面会请求 `/api/v1/auth/me` 校验 cookie;脚本/测试仍可用 `Authorization: Bearer`。`/admin` 与 `/api` 带 CSP(`script-src 'self'`,`style-src 'self' 'unsafe-inline'`)。
+
 **登录限流**:同一 IP 15 分钟内失败 10 次,或同一用户名失败 20 次,会被锁定 15 分钟,期间返回 `429` 和 `Retry-After`。计数在进程内存中,多副本部署时每个副本各自计数。
+
+**探针**:`/healthz` 仅表示进程存活(liveness);`/readyz` 检查数据库,以及(若配置了)Redis(readiness,失败返回 503)。
 | `LLM_*` | LLM 默认值,后台设置页的值优先 |
 | `SCHEDULER_INTERVAL_MINUTES` | 调度器间隔,默认 5 |
 | `TEMPLATE_RELOAD` | 模板热加载,非 prod 默认开 |

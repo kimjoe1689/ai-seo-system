@@ -10,14 +10,14 @@ import { Label } from '@/components/ui/label'
 import { useAuth } from '@/lib/auth'
 
 export default function Login() {
-  const { token, login } = useAuth()
+  const { status, login } = useAuth()
   const navigate = useNavigate()
   const [username, setUsername] = useState('admin')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  if (token) return <Navigate to="/" replace />
+  if (status === 'authenticated') return <Navigate to="/" replace />
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()

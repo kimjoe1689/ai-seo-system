@@ -16,8 +16,9 @@
 	email ops@example.com
 	# Optional: enable On-Demand TLS if you manage dozens of SEO domains dynamically.
 	# Make sure your ask endpoint only approves domains registered in your DB.
+	# Prefer /readyz (DB + Redis) over /healthz (process-only liveness) for ask checks.
 	# on_demand_tls {
-	# 	ask http://127.0.0.1:8080/healthz
+	# 	ask http://127.0.0.1:8080/readyz
 	# }
 }
 

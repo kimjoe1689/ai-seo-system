@@ -51,8 +51,9 @@ func TestValidateProdRefusesPlaceholders(t *testing.T) {
 		{"dev accepts defaults", Config{Env: "dev", JWTSecret: defaultJWTSecret, AdminPassword: defaultAdminPassword}, false},
 		{"prod default JWT", Config{Env: "prod", JWTSecret: defaultJWTSecret, AdminPassword: strong}, true},
 		{"prod default admin password", Config{Env: "prod", JWTSecret: "s", AdminPassword: defaultAdminPassword}, true},
-		{"prod short admin password", Config{Env: "prod", JWTSecret: "s", AdminPassword: "short-1"}, true},
-		{"prod ok", Config{Env: "prod", JWTSecret: "s", AdminPassword: strong}, false},
+		{"prod short admin password", Config{Env: "prod", JWTSecret: "s", AdminPassword: "short-1", RedisAddr: "redis:6379"}, true},
+		{"prod missing redis", Config{Env: "prod", JWTSecret: "s", AdminPassword: strong}, true},
+		{"prod ok", Config{Env: "prod", JWTSecret: "s", AdminPassword: strong, RedisAddr: "redis:6379"}, false},
 		{"bad trusted proxy", Config{Env: "dev", TrustedProxies: []string{"not-an-ip"}}, true},
 		{"trusted proxy CIDR ok", Config{Env: "dev", TrustedProxies: []string{"10.0.0.0/8", "::1"}}, false},
 	}

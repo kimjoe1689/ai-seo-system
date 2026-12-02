@@ -80,6 +80,14 @@ type client struct {
 }
 
 func (c *client) do(method, path string, body any, host string) *httptest.ResponseRecorder {
+	return c.doReq(method, path, body, host, nil)
+}
+
+func (c *client) doWithCookie(method, path string, cookie *http.Cookie) *httptest.ResponseRecorder {
+	return c.doReq(method, path, nil, "", cookie)
+}
+
+func (c *client) doReq(method, path string, body any, host string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	var rdr io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -92,6 +100,9 @@ func (c *client) do(method, path string, body any, host string) *httptest.Respon
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	if cookie != nil {
+		req.AddCookie(cookie)
 	}
 	w := httptest.NewRecorder()
 	c.router.ServeHTTP(w, req)

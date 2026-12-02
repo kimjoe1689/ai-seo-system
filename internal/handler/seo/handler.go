@@ -51,6 +51,7 @@ func (h *Handler) Register(r *gin.Engine) {
 	r.Match(read, "/tag/:name", h.Tag)
 	r.Match(read, "/post/:slug", h.Article)
 	r.Match(read, "/sitemap.xml", h.Sitemap)
+	r.Match(read, "/sitemap-:n.xml", h.SitemapPage)
 	r.Match(read, "/robots.txt", h.Robots)
 	r.Match(read, "/llms.txt", h.LLMsTxt)
 	r.Match(read, "/llms-full.txt", h.LLMsFullTxt)
@@ -755,7 +756,18 @@ type urlSet struct {
 	URLs    []urlEntry `xml:"url"`
 }
 
-// Sitemap generates (and caches) the XML sitemap for the requesting Host.
+type sitemapRef struct {
+	Loc string `xml:"loc"`
+}
+
+type sitemapIndex struct {
+	XMLName  xml.Name     `xml:"sitemapindex"`
+	Xmlns    string       `xml:"xmlns,attr"`
+	Sitemaps []sitemapRef `xml:"sitemap"`
+}
+
+// Sitemap serves /sitemap.xml. Sites within the 50k URL limit get a single
+// urlset; larger sites get a sitemapindex pointing at /sitemap-N.xml pages.
 func (h *Handler) Sitemap(c *gin.Context) {
 	site := middleware.GetSite(c)
 	key := cache.SitePrefix(site.ID) + "sitemap"
@@ -766,44 +778,151 @@ func (h *Handler) Sitemap(c *gin.Context) {
 	}
 
 	base := h.baseURL(c, site)
-	set := urlSet{Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9"}
-	set.URLs = append(set.URLs, urlEntry{Loc: base + "/"})
-
-	if cats, err := h.repos.Articles.Categories(site.ID); err == nil {
-		for _, cat := range cats {
-			set.URLs = append(set.URLs, urlEntry{Loc: base + categoryURL(cat.Name)})
-		}
-	}
-	entries, err := h.repos.Articles.SitemapEntries(site.ID, maxSitemap-len(set.URLs))
+	cats, _ := h.repos.Articles.Categories(site.ID)
+	staticCount := 1 + len(cats) // home + categories
+	articleCount, err := h.repos.Articles.CountPublished(site.ID)
 	if err != nil {
 		h.serverError(c, err)
 		return
 	}
-	for _, e := range entries {
-		last := e.UpdatedAt
-		if last.IsZero() && e.PublishedAt != nil {
-			last = *e.PublishedAt
-		}
-		set.URLs = append(set.URLs, urlEntry{
-			Loc:     base + model.ArticlePath(e.Slug),
-			LastMod: last.Format(time.RFC3339),
-		})
+	total := int64(staticCount) + articleCount
+
+	var body []byte
+	if total <= int64(maxSitemap) {
+		body, err = h.buildURLSet(site.ID, base, cats, 0, maxSitemap-staticCount, true)
+	} else {
+		body, err = h.buildSitemapIndex(base, staticCount, int(articleCount))
 	}
-	if len(set.URLs) > 0 && len(entries) > 0 {
-		// Home page freshness = newest article.
-		set.URLs[0].LastMod = set.URLs[len(set.URLs)-len(entries)].LastMod
+	if err != nil {
+		h.serverError(c, err)
+		return
+	}
+	h.cache.Set(key, body, sitemapTTL)
+	c.Data(http.StatusOK, "application/xml; charset=utf-8", body)
+}
+
+// SitemapPage serves /sitemap-:n.xml for paginated urlsets (1-based).
+func (h *Handler) SitemapPage(c *gin.Context) {
+	n, err := strconv.Atoi(c.Param("n"))
+	if err != nil || n < 1 {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	site := middleware.GetSite(c)
+	key := cache.SitePrefix(site.ID) + "sitemap:" + strconv.Itoa(n)
+	if v, ok := h.cache.Get(key); ok {
+		c.Header("X-Cache", "HIT")
+		c.Data(http.StatusOK, "application/xml; charset=utf-8", v.([]byte))
+		return
 	}
 
+	base := h.baseURL(c, site)
+	cats, _ := h.repos.Articles.Categories(site.ID)
+	staticCount := 1 + len(cats)
+	articleCount, err := h.repos.Articles.CountPublished(site.ID)
+	if err != nil {
+		h.serverError(c, err)
+		return
+	}
+	pages := sitemapPageCount(staticCount, int(articleCount))
+	if n > pages {
+		c.Status(http.StatusNotFound)
+		return
+	}
+
+	var (
+		offset     int
+		limit      int
+		withStatic bool
+	)
+	if n == 1 {
+		withStatic = true
+		limit = maxSitemap - staticCount
+		offset = 0
+	} else {
+		firstArticleCap := maxSitemap - staticCount
+		if firstArticleCap < 0 {
+			firstArticleCap = 0
+		}
+		offset = firstArticleCap + (n-2)*maxSitemap
+		limit = maxSitemap
+	}
+	body, err := h.buildURLSet(site.ID, base, cats, offset, limit, withStatic)
+	if err != nil {
+		h.serverError(c, err)
+		return
+	}
+	h.cache.Set(key, body, sitemapTTL)
+	c.Data(http.StatusOK, "application/xml; charset=utf-8", body)
+}
+
+func sitemapPageCount(staticCount, articleCount int) int {
+	if articleCount < 0 {
+		articleCount = 0
+	}
+	firstCap := maxSitemap - staticCount
+	if firstCap < 0 {
+		firstCap = 0
+	}
+	if articleCount <= firstCap {
+		return 1
+	}
+	rest := articleCount - firstCap
+	return 1 + (rest+maxSitemap-1)/maxSitemap
+}
+
+func (h *Handler) buildSitemapIndex(base string, staticCount, articleCount int) ([]byte, error) {
+	pages := sitemapPageCount(staticCount, articleCount)
+	idx := sitemapIndex{Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9"}
+	for i := 1; i <= pages; i++ {
+		idx.Sitemaps = append(idx.Sitemaps, sitemapRef{Loc: fmt.Sprintf("%s/sitemap-%d.xml", base, i)})
+	}
+	var buf bytes.Buffer
+	buf.WriteString(xml.Header)
+	enc := xml.NewEncoder(&buf)
+	enc.Indent("", "  ")
+	if err := enc.Encode(idx); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (h *Handler) buildURLSet(siteID uint, base string, cats []repository.NameCount, articleOffset, articleLimit int, withStatic bool) ([]byte, error) {
+	set := urlSet{Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9"}
+	if withStatic {
+		set.URLs = append(set.URLs, urlEntry{Loc: base + "/"})
+		for _, cat := range cats {
+			set.URLs = append(set.URLs, urlEntry{Loc: base + categoryURL(cat.Name)})
+		}
+	}
+	if articleLimit > 0 {
+		entries, err := h.repos.Articles.SitemapEntries(siteID, articleLimit, articleOffset)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range entries {
+			last := e.UpdatedAt
+			if last.IsZero() && e.PublishedAt != nil {
+				last = *e.PublishedAt
+			}
+			set.URLs = append(set.URLs, urlEntry{
+				Loc:     base + model.ArticlePath(e.Slug),
+				LastMod: last.Format(time.RFC3339),
+			})
+		}
+		if withStatic && len(set.URLs) > 0 && len(entries) > 0 {
+			// Home page freshness = newest article on this page.
+			set.URLs[0].LastMod = set.URLs[len(set.URLs)-len(entries)].LastMod
+		}
+	}
 	var buf bytes.Buffer
 	buf.WriteString(xml.Header)
 	enc := xml.NewEncoder(&buf)
 	enc.Indent("", "  ")
 	if err := enc.Encode(set); err != nil {
-		h.serverError(c, err)
-		return
+		return nil, err
 	}
-	h.cache.Set(key, buf.Bytes(), sitemapTTL)
-	c.Data(http.StatusOK, "application/xml; charset=utf-8", buf.Bytes())
+	return buf.Bytes(), nil
 }
 
 // Robots outputs a robots.txt that points at this host's sitemap.

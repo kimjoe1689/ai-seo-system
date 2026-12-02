@@ -27,7 +27,7 @@ const HostCachePrefix = "host:"
 func IsSystemPath(path string) bool {
 	return path == "/api" || strings.HasPrefix(path, "/api/") ||
 		path == "/admin" || strings.HasPrefix(path, "/admin/") ||
-		path == "/healthz"
+		path == "/healthz" || path == "/readyz"
 }
 
 // NormalizeHost lower-cases the Host header and strips port / trailing dot.

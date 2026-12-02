@@ -191,12 +191,18 @@ type SitemapEntry struct {
 	PublishedAt *time.Time
 }
 
-func (r *ArticleRepo) SitemapEntries(siteID uint, limit int) ([]SitemapEntry, error) {
+func (r *ArticleRepo) SitemapEntries(siteID uint, limit, offset int) ([]SitemapEntry, error) {
+	if limit < 0 {
+		limit = 0
+	}
+	if offset < 0 {
+		offset = 0
+	}
 	var out []SitemapEntry
 	err := r.db.Model(&model.Article{}).
 		Select("slug, updated_at, published_at").
 		Where("site_id = ? AND status = ?", siteID, model.ArticlePublished).
-		Order("published_at DESC").Limit(limit).Scan(&out).Error
+		Order("published_at DESC, id DESC").Limit(limit).Offset(offset).Scan(&out).Error
 	return out, err
 }
 

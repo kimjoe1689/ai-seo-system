@@ -67,7 +67,8 @@ func TestNormalizeHost(t *testing.T) {
 
 func TestIsSystemPath(t *testing.T) {
 	for p, want := range map[string]bool{
-		"/api/v1/sites": true, "/admin": true, "/admin/x": true, "/": false, "/post/api": false, "/administrator": false,
+		"/api/v1/sites": true, "/admin": true, "/admin/x": true, "/healthz": true, "/readyz": true,
+		"/": false, "/post/api": false, "/administrator": false,
 	} {
 		if IsSystemPath(p) != want {
 			t.Errorf("IsSystemPath(%q) != %v", p, want)

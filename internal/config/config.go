@@ -120,6 +120,9 @@ func (c *Config) Validate() error {
 	if len(c.AdminPassword) < minProdAdminPassword {
 		return fmt.Errorf("refusing to start in prod: ADMIN_PASSWORD must be at least %d characters", minProdAdminPassword)
 	}
+	if c.RedisAddr == "" {
+		return errors.New("refusing to start in prod without REDIS_ADDR; in-process queue is not durable")
+	}
 	return nil
 }
 

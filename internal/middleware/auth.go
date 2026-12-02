@@ -12,6 +12,11 @@ import (
 const (
 	ctxUserID   = "uid"
 	ctxUsername = "username"
+
+	// AuthCookieName is the HttpOnly cookie that carries the admin JWT.
+	// Path is restricted to /api/ so the public SEO pages never see it.
+	AuthCookieName = "aiseo_token"
+	authCookiePath = "/api/"
 )
 
 type Claims struct {
@@ -39,12 +44,54 @@ func IssueToken(secret string, userID uint, username string, tokenVersion uint, 
 // still valid (the user exists and the version has not been revoked).
 type TokenChecker func(userID, tokenVersion uint) bool
 
-// JWTAuth protects the admin REST API with a Bearer token.
+// cookieSecure decides whether the auth cookie gets the Secure flag.
+// Prefer the reverse-proxy scheme when present; fall back to the TLS state.
+func cookieSecure(c *gin.Context) bool {
+	switch strings.ToLower(c.GetHeader("X-Forwarded-Proto")) {
+	case "https":
+		return true
+	case "http":
+		return false
+	}
+	return c.Request.TLS != nil
+}
+
+// SetAuthCookie writes the JWT as an HttpOnly cookie scoped to /api/.
+func SetAuthCookie(c *gin.Context, token string, ttl time.Duration) {
+	maxAge := int(ttl.Seconds())
+	if maxAge < 1 {
+		maxAge = 1
+	}
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(AuthCookieName, token, maxAge, authCookiePath, "", cookieSecure(c), true)
+}
+
+// ClearAuthCookie expires the auth cookie.
+func ClearAuthCookie(c *gin.Context) {
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(AuthCookieName, "", -1, authCookiePath, "", cookieSecure(c), true)
+}
+
+// extractBearerOrCookie returns the JWT from Authorization: Bearer or the auth cookie.
+func extractBearerOrCookie(c *gin.Context) string {
+	if h := c.GetHeader("Authorization"); h != "" {
+		if token, ok := strings.CutPrefix(h, "Bearer "); ok {
+			if token = strings.TrimSpace(token); token != "" {
+				return token
+			}
+		}
+	}
+	if token, err := c.Cookie(AuthCookieName); err == nil {
+		return strings.TrimSpace(token)
+	}
+	return ""
+}
+
+// JWTAuth protects the admin REST API with a Bearer token or the auth cookie.
 func JWTAuth(secret string, check TokenChecker) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		h := c.GetHeader("Authorization")
-		tokenStr, ok := strings.CutPrefix(h, "Bearer ")
-		if !ok || tokenStr == "" {
+		tokenStr := extractBearerOrCookie(c)
+		if tokenStr == "" {
 			abortUnauthorized(c, "missing bearer token")
 			return
 		}
@@ -72,6 +119,28 @@ func abortUnauthorized(c *gin.Context, msg string) {
 
 func UserID(c *gin.Context) uint { return c.GetUint(ctxUserID) }
 
+// SecurityHeaders adds Content-Security-Policy for the admin console and API.
+// Admin pages allow same-origin scripts and unsafe-inline styles (Tailwind/Radix).
+// API responses get a lock-down policy since they only return JSON.
+func SecurityHeaders() gin.HandlerFunc {
+	const adminCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+	const apiCSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+	return func(c *gin.Context) {
+		path := c.Request.URL.Path
+		switch {
+		case path == "/admin" || strings.HasPrefix(path, "/admin/"):
+			c.Header("Content-Security-Policy", adminCSP)
+			c.Header("X-Content-Type-Options", "nosniff")
+			c.Header("Referrer-Policy", "same-origin")
+		case strings.HasPrefix(path, "/api/"):
+			c.Header("Content-Security-Policy", apiCSP)
+			c.Header("X-Content-Type-Options", "nosniff")
+			c.Header("Referrer-Policy", "no-referrer")
+		}
+		c.Next()
+	}
+}
+
 // CORS enables cross-origin calls from the listed origins (dev setups where
 // the Vite dev server is not proxied). Empty list disables it.
 func CORS(origins string) gin.HandlerFunc {
@@ -88,6 +157,10 @@ func CORS(origins string) gin.HandlerFunc {
 			c.Header("Vary", "Origin")
 			c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
 			c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+			if allowed[origin] && !allowed["*"] {
+				// Cookie-based auth needs credentials; wildcards cannot use them.
+				c.Header("Access-Control-Allow-Credentials", "true")
+			}
 			if c.Request.Method == http.MethodOptions {
 				c.AbortWithStatus(http.StatusNoContent)
 				return

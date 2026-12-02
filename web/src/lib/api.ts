@@ -1,11 +1,4 @@
 const BASE = '/api/v1'
-const TOKEN_KEY = 'aiseo_token'
-
-export const tokenStore = {
-  get: () => localStorage.getItem(TOKEN_KEY),
-  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
-}
 
 export class ApiError extends Error {
   status: number
@@ -29,8 +22,6 @@ function qs(params?: Query) {
 
 async function request<T>(method: string, path: string, opts: { body?: unknown; query?: Query; form?: FormData } = {}) {
   const headers: Record<string, string> = {}
-  const token = tokenStore.get()
-  if (token) headers.Authorization = `Bearer ${token}`
   let body: BodyInit | undefined
   if (opts.form) {
     body = opts.form
@@ -39,7 +30,13 @@ async function request<T>(method: string, path: string, opts: { body?: unknown; 
     body = JSON.stringify(opts.body)
   }
 
-  const res = await fetch(`${BASE}${path}${qs(opts.query)}`, { method, headers, body })
+  // credentials: include the HttpOnly auth cookie (Path=/api/).
+  const res = await fetch(`${BASE}${path}${qs(opts.query)}`, {
+    method,
+    headers,
+    body,
+    credentials: 'same-origin',
+  })
   const text = await res.text()
   let data: unknown = null
   if (text) {
@@ -50,8 +47,7 @@ async function request<T>(method: string, path: string, opts: { body?: unknown; 
     }
   }
   if (!res.ok) {
-    if (res.status === 401 && path !== '/auth/login') {
-      tokenStore.clear()
+    if (res.status === 401 && path !== '/auth/login' && path !== '/auth/me') {
       window.dispatchEvent(new Event('aiseo:unauthorized'))
     }
     const msg = (data as { error?: string } | null)?.error ?? `HTTP ${res.status}`

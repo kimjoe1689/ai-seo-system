@@ -192,6 +192,8 @@ func (h *Handler) Login(c *gin.Context) {
 		serverError(c, err)
 		return
 	}
+	middleware.SetAuthCookie(c, token, h.cfg.JWTExpire)
+	// token stays in the JSON body for scripts / tests; the browser console uses the HttpOnly cookie.
 	c.JSON(http.StatusOK, gin.H{"token": token, "user": gin.H{"id": u.ID, "username": u.Username}})
 }
 
@@ -208,6 +210,7 @@ func (h *Handler) Logout(c *gin.Context) {
 		serverError(c, err)
 		return
 	}
+	middleware.ClearAuthCookie(c)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -259,6 +262,7 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 		serverError(c, err)
 		return
 	}
+	middleware.SetAuthCookie(c, token, h.cfg.JWTExpire)
 	c.JSON(http.StatusOK, gin.H{"ok": true, "token": token})
 }
 
