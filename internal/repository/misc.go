@@ -185,6 +185,21 @@ func (r *UserRepo) Create(u *model.User) error { return r.db.Create(u).Error }
 
 func (r *UserRepo) Save(u *model.User) error { return r.db.Save(u).Error }
 
+// SetPassword replaces the password hash and bumps token_version in one
+// statement, so every token issued before the change stops working.
+func (r *UserRepo) SetPassword(id uint, hash string) error {
+	return r.db.Model(&model.User{}).Where("id = ?", id).Updates(map[string]any{
+		"password_hash": hash,
+		"token_version": gorm.Expr("token_version + ?", 1),
+	}).Error
+}
+
+// RevokeTokens bumps token_version, invalidating all tokens issued to the user.
+func (r *UserRepo) RevokeTokens(id uint) error {
+	return r.db.Model(&model.User{}).Where("id = ?", id).
+		UpdateColumn("token_version", gorm.Expr("token_version + ?", 1)).Error
+}
+
 // ---------- Setting ----------
 
 type SettingRepo struct{ db *gorm.DB }

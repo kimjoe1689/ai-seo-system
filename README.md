@@ -226,12 +226,15 @@ robots.txt 中会注释注明 llms.txt 地址;页面 `<head>` 带 RSS/Atom 的 `
 
 | 变量 | 说明 |
 | --- | --- |
-| `APP_ENV` | `dev` / `prod`;prod 下使用默认 `JWT_SECRET` 会拒绝启动 |
+| `APP_ENV` | `dev` / `prod`;prod 下若 `JWT_SECRET` 或 `ADMIN_PASSWORD` 仍是默认值、或 `ADMIN_PASSWORD` 少于 12 位,会拒绝启动 |
 | `APP_ADDR` | 监听地址,默认 `:8080` |
 | `DB_DRIVER` / `DB_DSN` | `sqlite`(默认)或 `postgres` |
 | `REDIS_ADDR` | 为空则使用进程内队列;设置后使用 Asynq |
 | `EMBED_WORKER` | 在 server 进程内运行任务消费者(默认开) |
-| `JWT_SECRET` / `ADMIN_USER` / `ADMIN_PASSWORD` | 后台认证 |
+| `JWT_SECRET` / `ADMIN_USER` / `ADMIN_PASSWORD` | 后台认证。修改密码或点击"退出"会使已签发的 token 全部失效 |
+| `TRUSTED_PROXIES` | 可信反代的 IP/CIDR,只有来自这些地址的 `X-Forwarded-For` 才会被采信(用于登录限流和爬虫日志的客户端 IP)。默认覆盖回环与私网地址 |
+
+**登录限流**:同一 IP 15 分钟内失败 10 次,或同一用户名失败 20 次,会被锁定 15 分钟,期间返回 `429` 和 `Retry-After`。计数在进程内存中,多副本部署时每个副本各自计数。
 | `LLM_*` | LLM 默认值,后台设置页的值优先 |
 | `SCHEDULER_INTERVAL_MINUTES` | 调度器间隔,默认 5 |
 | `TEMPLATE_RELOAD` | 模板热加载,非 prod 默认开 |

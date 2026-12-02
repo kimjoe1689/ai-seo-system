@@ -318,9 +318,12 @@ type WebhookLog struct {
 // ---------- User / Setting ----------
 
 type User struct {
-	ID           uint      `gorm:"primaryKey" json:"id"`
-	Username     string    `gorm:"size:64;uniqueIndex;not null" json:"username"`
-	PasswordHash string    `gorm:"size:255;not null" json:"-"`
+	ID           uint   `gorm:"primaryKey" json:"id"`
+	Username     string `gorm:"size:64;uniqueIndex;not null" json:"username"`
+	PasswordHash string `gorm:"size:255;not null" json:"-"`
+	// TokenVersion is embedded in every issued JWT. Bumping it (password change,
+	// logout) revokes all tokens issued before. Defaults to 0 for existing rows.
+	TokenVersion uint      `gorm:"not null;default:0" json:"-"`
 	CreatedAt    time.Time `json:"created_at"`
 }
 

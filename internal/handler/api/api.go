@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
@@ -31,10 +32,11 @@ type Handler struct {
 	cache  *cache.Cache
 	svc    *scheduler.Service
 	themes ThemeLister
+	guard  *middleware.LoginGuard
 }
 
 func New(cfg *config.Config, repos *repository.Repos, c *cache.Cache, svc *scheduler.Service, themes ThemeLister) *Handler {
-	return &Handler{cfg: cfg, repos: repos, cache: c, svc: svc, themes: themes}
+	return &Handler{cfg: cfg, repos: repos, cache: c, svc: svc, themes: themes, guard: middleware.DefaultLoginGuard()}
 }
 
 // Register mounts /api/v1.
@@ -42,9 +44,10 @@ func (h *Handler) Register(r *gin.Engine) {
 	v1 := r.Group("/api/v1")
 	v1.POST("/auth/login", h.Login)
 
-	auth := v1.Group("", middleware.JWTAuth(h.cfg.JWTSecret))
+	auth := v1.Group("", middleware.JWTAuth(h.cfg.JWTSecret, h.tokenValid))
 	auth.GET("/auth/me", h.Me)
 	auth.POST("/auth/password", h.ChangePassword)
+	auth.POST("/auth/logout", h.Logout)
 
 	auth.GET("/themes", h.Themes)
 	auth.GET("/prompt-profiles", h.PromptProfiles)
@@ -166,17 +169,46 @@ func (h *Handler) Login(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "username and password are required")
 		return
 	}
-	u, err := h.repos.Users.GetByUsername(strings.TrimSpace(in.Username))
+	username := strings.TrimSpace(in.Username)
+	ip := c.ClientIP()
+	if wait := h.guard.Blocked(ip, username); wait > 0 {
+		secs := int(wait / time.Second)
+		if wait%time.Second != 0 {
+			secs++
+		}
+		c.Header("Retry-After", strconv.Itoa(secs))
+		fail(c, http.StatusTooManyRequests, "too many failed login attempts, try again later")
+		return
+	}
+	u, err := h.repos.Users.GetByUsername(username)
 	if err != nil || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Password)) != nil {
+		h.guard.Failure(ip, username)
 		fail(c, http.StatusUnauthorized, "invalid username or password")
 		return
 	}
-	token, err := middleware.IssueToken(h.cfg.JWTSecret, u.ID, u.Username, h.cfg.JWTExpire)
+	h.guard.Success(ip, username)
+	token, err := middleware.IssueToken(h.cfg.JWTSecret, u.ID, u.Username, u.TokenVersion, h.cfg.JWTExpire)
 	if err != nil {
 		serverError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"token": token, "user": gin.H{"id": u.ID, "username": u.Username}})
+}
+
+// tokenValid is the JWTAuth check: the user must still exist and the token
+// must carry the current token_version.
+func (h *Handler) tokenValid(userID, tokenVersion uint) bool {
+	u, err := h.repos.Users.Get(userID)
+	return err == nil && u.TokenVersion == tokenVersion
+}
+
+// Logout revokes every token issued to the current user.
+func (h *Handler) Logout(c *gin.Context) {
+	if err := h.repos.Users.RevokeTokens(middleware.UserID(c)); err != nil {
+		serverError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
 func (h *Handler) Me(c *gin.Context) {
@@ -211,12 +243,23 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 		serverError(c, err)
 		return
 	}
-	u.PasswordHash = string(hash)
-	if err := h.repos.Users.Save(u); err != nil {
+	// Changing the password revokes all earlier tokens (including this one),
+	// so hand back a fresh token for the current session.
+	if err := h.repos.Users.SetPassword(u.ID, string(hash)); err != nil {
 		serverError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"ok": true})
+	u, err = h.repos.Users.Get(u.ID)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	token, err := middleware.IssueToken(h.cfg.JWTSecret, u.ID, u.Username, u.TokenVersion, h.cfg.JWTExpire)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true, "token": token})
 }
 
 // EnsureAdmin creates the initial admin account from ADMIN_USER / ADMIN_PASSWORD.

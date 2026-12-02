@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input, Textarea } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { api } from '@/lib/api'
+import { api, tokenStore } from '@/lib/api'
 import type { Settings as SettingsData } from '@/lib/types'
 
 interface TestResult {
@@ -281,8 +281,11 @@ function AccountTab() {
   const [oldPw, setOldPw] = useState('')
   const [newPw, setNewPw] = useState('')
   const save = useMutation({
-    mutationFn: () => api.post('/auth/password', { old_password: oldPw, new_password: newPw }),
-    onSuccess: () => {
+    mutationFn: () =>
+      api.post<{ ok: boolean; token: string }>('/auth/password', { old_password: oldPw, new_password: newPw }),
+    onSuccess: (res) => {
+      // The old token was revoked by the password change; keep this session alive with the new one.
+      tokenStore.set(res.token)
       toast.success('Password changed')
       setOldPw('')
       setNewPw('')

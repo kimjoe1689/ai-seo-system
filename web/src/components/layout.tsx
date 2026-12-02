@@ -16,7 +16,7 @@ const nav = [
 ]
 
 export function Layout() {
-  const { username, logout } = useAuth()
+  const { username, signOut } = useAuth()
   const { sites, siteId, setSiteId } = useSites()
 
   return (
@@ -65,7 +65,7 @@ export function Layout() {
               </SelectContent>
             </Select>
           </div>
-          <Button variant="ghost" size="sm" onClick={logout}>
+          <Button variant="ghost" size="sm" onClick={() => void signOut()}>
             <LogOut /> Sign out
           </Button>
         </header>

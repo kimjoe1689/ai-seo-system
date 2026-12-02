@@ -40,3 +40,33 @@ func TestSiteBaseURL(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestValidateProdRefusesPlaceholders(t *testing.T) {
+	strong := "a-long-enough-admin-password"
+	cases := []struct {
+		name    string
+		cfg     Config
+		wantErr bool
+	}{
+		{"dev accepts defaults", Config{Env: "dev", JWTSecret: defaultJWTSecret, AdminPassword: defaultAdminPassword}, false},
+		{"prod default JWT", Config{Env: "prod", JWTSecret: defaultJWTSecret, AdminPassword: strong}, true},
+		{"prod default admin password", Config{Env: "prod", JWTSecret: "s", AdminPassword: defaultAdminPassword}, true},
+		{"prod short admin password", Config{Env: "prod", JWTSecret: "s", AdminPassword: "short-1"}, true},
+		{"prod ok", Config{Env: "prod", JWTSecret: "s", AdminPassword: strong}, false},
+		{"bad trusted proxy", Config{Env: "dev", TrustedProxies: []string{"not-an-ip"}}, true},
+		{"trusted proxy CIDR ok", Config{Env: "dev", TrustedProxies: []string{"10.0.0.0/8", "::1"}}, false},
+	}
+	for _, c := range cases {
+		err := c.cfg.Validate()
+		if (err != nil) != c.wantErr {
+			t.Errorf("%s: err = %v, wantErr %v", c.name, err, c.wantErr)
+		}
+	}
+}
+
+func TestSplitList(t *testing.T) {
+	got := splitList(" 10.0.0.0/8, ,::1,")
+	if len(got) != 2 || got[0] != "10.0.0.0/8" || got[1] != "::1" {
+		t.Errorf("splitList = %q", got)
+	}
+}

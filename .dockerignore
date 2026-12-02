@@ -1,0 +1,51 @@
+# Keep the build context small and free of secrets and local state.
+# The Dockerfile rebuilds web/ and the Go binaries inside the image, so host
+# artefacts must not leak into the build (they can break native npm modules).
+
+# Version control and editor/tooling state
+.git
+.gitignore
+.gitattributes
+.cursor
+.idea
+.vscode
+.DS_Store
+Thumbs.db
+
+# Secrets: never send local env files or keys to the daemon
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+service-account*.json
+*-service-account.json
+credentials*.json
+secrets/
+
+# Local data and build output
+data/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+bin/
+tmp/
+temp/
+coverage.txt
+coverage.html
+*.log
+
+# Host-installed web dependencies and previous admin build (rebuilt in the image)
+web/node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Docs and automation assets are not needed at runtime
+docs/
+automation/

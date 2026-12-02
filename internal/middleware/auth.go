@@ -17,13 +17,16 @@ const (
 type Claims struct {
 	UserID   uint   `json:"uid"`
 	Username string `json:"username"`
+	// TokenVersion must match users.token_version at request time, so that a
+	// password change or logout revokes tokens issued earlier.
+	TokenVersion uint `json:"tv"`
 	jwt.RegisteredClaims
 }
 
-func IssueToken(secret string, userID uint, username string, ttl time.Duration) (string, error) {
+func IssueToken(secret string, userID uint, username string, tokenVersion uint, ttl time.Duration) (string, error) {
 	now := time.Now()
 	claims := Claims{
-		UserID: userID, Username: username,
+		UserID: userID, Username: username, TokenVersion: tokenVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
@@ -32,8 +35,12 @@ func IssueToken(secret string, userID uint, username string, ttl time.Duration) 
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
 }
 
+// TokenChecker reports whether a token issued for userID at tokenVersion is
+// still valid (the user exists and the version has not been revoked).
+type TokenChecker func(userID, tokenVersion uint) bool
+
 // JWTAuth protects the admin REST API with a Bearer token.
-func JWTAuth(secret string) gin.HandlerFunc {
+func JWTAuth(secret string, check TokenChecker) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		h := c.GetHeader("Authorization")
 		tokenStr, ok := strings.CutPrefix(h, "Bearer ")
@@ -46,6 +53,10 @@ func JWTAuth(secret string) gin.HandlerFunc {
 			return []byte(secret), nil
 		}, jwt.WithValidMethods([]string{"HS256"}))
 		if err != nil || !tok.Valid {
+			abortUnauthorized(c, "invalid or expired token")
+			return
+		}
+		if check != nil && !check(claims.UserID, claims.TokenVersion) {
 			abortUnauthorized(c, "invalid or expired token")
 			return
 		}

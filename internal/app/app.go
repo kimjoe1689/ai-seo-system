@@ -96,6 +96,11 @@ func (a *App) Router() *gin.Engine {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.New()
+	// Only trust X-Forwarded-For from configured reverse proxies; otherwise a
+	// client connecting directly could spoof its IP and bypass login limits.
+	if err := r.SetTrustedProxies(a.Cfg.TrustedProxies); err != nil {
+		log.Printf("[http] TRUSTED_PROXIES: %v", err)
+	}
 	r.Use(gin.Recovery())
 	if !a.Cfg.IsProd() {
 		r.Use(gin.Logger())

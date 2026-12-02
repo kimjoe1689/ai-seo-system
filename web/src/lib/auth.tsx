@@ -7,7 +7,10 @@ interface AuthState {
   token: string | null
   username: string | null
   login: (username: string, password: string) => Promise<void>
+  /** Clears the local session only (used when the server already rejected the token). */
   logout: () => void
+  /** User-initiated sign out: revokes the token on the server, then clears the local session. */
+  signOut: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -41,7 +44,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUsername(res.user.username)
   }, [])
 
-  const value = useMemo(() => ({ token, username, login, logout }), [token, username, login, logout])
+  const signOut = useCallback(async () => {
+    try {
+      await api.post('/auth/logout')
+    } catch {
+      // Still clear the local session even if the server is unreachable.
+    }
+    logout()
+  }, [logout])
+
+  const value = useMemo(
+    () => ({ token, username, login, logout, signOut }),
+    [token, username, login, logout, signOut],
+  )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

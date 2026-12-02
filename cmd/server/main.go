@@ -12,8 +12,8 @@ import (
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
 	cfg := config.Load()
-	if cfg.IsProd() && cfg.JWTSecret == "change-me-in-production" {
-		log.Fatal("refusing to start in prod with the default JWT_SECRET; set JWT_SECRET")
+	if err := cfg.Validate(); err != nil {
+		log.Fatal(err)
 	}
 	a, err := app.NewServer(cfg)
 	if err != nil {

@@ -4,6 +4,9 @@ package config
 
 import (
 	"bufio"
+	"errors"
+	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -35,6 +38,10 @@ type Config struct {
 	EmbedWorker  bool   // run queue consumer inside the server process
 	CORSOrigins  string // comma separated list, empty => disabled
 
+	// TrustedProxies lists the addresses/CIDRs whose X-Forwarded-For header is
+	// honoured when resolving the client IP (login rate limiting, crawler logs).
+	TrustedProxies []string
+
 	WorkerConcurrency int
 	SchedulerEvery    time.Duration
 	SeedDemoSite      bool
@@ -53,18 +60,19 @@ func Load() *Config {
 		RedisPassword: env("REDIS_PASSWORD", ""),
 		RedisDB:       envInt("REDIS_DB", 0),
 
-		JWTSecret:     env("JWT_SECRET", "change-me-in-production"),
+		JWTSecret:     env("JWT_SECRET", defaultJWTSecret),
 		JWTExpire:     time.Duration(envInt("JWT_EXPIRE_HOURS", 72)) * time.Hour,
 		AdminUser:     env("ADMIN_USER", "admin"),
-		AdminPassword: env("ADMIN_PASSWORD", "admin123456"),
+		AdminPassword: env("ADMIN_PASSWORD", defaultAdminPassword),
 
 		TemplatesDir: env("TEMPLATES_DIR", "templates"),
 		AdminDistDir: env("ADMIN_DIST_DIR", "web/dist"),
 		DefaultTheme: env("DEFAULT_THEME", "default"),
 
-		PublicScheme: strings.ToLower(env("PUBLIC_SCHEME", "auto")),
-		EmbedWorker:  envBool("EMBED_WORKER", true),
-		CORSOrigins:  env("CORS_ORIGINS", ""),
+		PublicScheme:   strings.ToLower(env("PUBLIC_SCHEME", "auto")),
+		EmbedWorker:    envBool("EMBED_WORKER", true),
+		CORSOrigins:    env("CORS_ORIGINS", ""),
+		TrustedProxies: splitList(env("TRUSTED_PROXIES", defaultTrustedProxies)),
 
 		WorkerConcurrency: envInt("WORKER_CONCURRENCY", 5),
 		SchedulerEvery:    time.Duration(envInt("SCHEDULER_INTERVAL_MINUTES", 5)) * time.Minute,
@@ -83,6 +91,48 @@ func Load() *Config {
 }
 
 func (c *Config) IsProd() bool { return c.Env == "prod" }
+
+// Built-in placeholder values. Production refuses to start while any of them is still in use.
+const (
+	defaultJWTSecret      = "change-me-in-production"
+	defaultAdminPassword  = "admin123456"
+	minProdAdminPassword  = 12
+	defaultTrustedProxies = "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
+)
+
+// Validate checks settings that must be safe before the server starts.
+// Development mode accepts the placeholder defaults.
+func (c *Config) Validate() error {
+	for _, p := range c.TrustedProxies {
+		if _, _, err := net.ParseCIDR(p); err != nil && net.ParseIP(p) == nil {
+			return fmt.Errorf("TRUSTED_PROXIES: %q is not an IP or CIDR", p)
+		}
+	}
+	if !c.IsProd() {
+		return nil
+	}
+	if c.JWTSecret == defaultJWTSecret {
+		return errors.New("refusing to start in prod with the default JWT_SECRET; set JWT_SECRET")
+	}
+	if c.AdminPassword == defaultAdminPassword {
+		return errors.New("refusing to start in prod with the default ADMIN_PASSWORD; set ADMIN_PASSWORD")
+	}
+	if len(c.AdminPassword) < minProdAdminPassword {
+		return fmt.Errorf("refusing to start in prod: ADMIN_PASSWORD must be at least %d characters", minProdAdminPassword)
+	}
+	return nil
+}
+
+// splitList parses a comma separated list, dropping blanks.
+func splitList(s string) []string {
+	var out []string
+	for _, v := range strings.Split(s, ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
 
 func env(key, def string) string {
 	if v, ok := os.LookupEnv(key); ok && v != "" {
