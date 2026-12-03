@@ -9,6 +9,43 @@ import (
 	"github.com/woo/ai-seo-system/internal/model"
 )
 
+// ---------- DailyStat ----------
+
+type DailyStatRepo struct{ db *gorm.DB }
+
+func (r *DailyStatRepo) Upsert(s *model.DailyStat) error {
+	now := time.Now()
+	s.UpdatedAt = now
+	if s.CreatedAt.IsZero() {
+		s.CreatedAt = now
+	}
+	return r.db.Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "site_id"}, {Name: "day"}},
+		DoUpdates: clause.AssignmentColumns([]string{
+			"real_uv", "real_pv", "bot_hits", "ai_bot_hits",
+			"articles_published", "push_success", "updated_at",
+		}),
+	}).Create(s).Error
+}
+
+func (r *DailyStatRepo) List(siteID uint, fromDay string) ([]model.DailyStat, error) {
+	var out []model.DailyStat
+	q := r.db.Where("day >= ?", fromDay).Order("day ASC")
+	if siteID > 0 {
+		q = q.Where("site_id = ?", siteID)
+	}
+	err := q.Find(&out).Error
+	return out, err
+}
+
+func (r *DailyStatRepo) Get(siteID uint, day string) (*model.DailyStat, error) {
+	var s model.DailyStat
+	if err := r.db.Where("site_id = ? AND day = ?", siteID, day).First(&s).Error; err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
 // ---------- BotLog ----------
 
 type BotLogRepo struct{ db *gorm.DB }
@@ -134,17 +171,59 @@ func (r *PushLogRepo) SuccessRate(siteID uint, since time.Time) (rate float64, o
 	return float64(ok) / float64(total), ok, total
 }
 
+// CountSuccessDay counts successful non-webhook pushes for a site on a calendar day.
+func (r *PushLogRepo) CountSuccessDay(siteID uint, day string) (int64, error) {
+	start, err := time.ParseInLocation("2006-01-02", day, time.Local)
+	if err != nil {
+		return 0, err
+	}
+	end := start.Add(24 * time.Hour)
+	var n int64
+	q := r.db.Model(&model.PushLog{}).
+		Where("success = ? AND engine <> ? AND created_at >= ? AND created_at < ?", true, "webhook", start, end)
+	if siteID > 0 {
+		q = q.Where("site_id = ?", siteID)
+	}
+	err = q.Count(&n).Error
+	return n, err
+}
+
 // ---------- VisitLog ----------
 
 type VisitLogRepo struct{ db *gorm.DB }
 
 // Touch upserts a unique visitor for site/day/ip and increments hits.
 func (r *VisitLogRepo) Touch(siteID uint, day, ipHash string) error {
+	return r.TouchBatch([]VisitTouch{{SiteID: siteID, Day: day, IPHash: ipHash, Hits: 1}})
+}
+
+// VisitTouch is one aggregated UV write for TouchBatch.
+type VisitTouch struct {
+	SiteID uint
+	Day    string
+	IPHash string
+	Hits   int64
+}
+
+// TouchBatch upserts many UV hits in one pass (hits are summed into the row).
+func (r *VisitLogRepo) TouchBatch(items []VisitTouch) error {
+	if len(items) == 0 {
+		return nil
+	}
 	now := time.Now()
-	return r.db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "site_id"}, {Name: "day"}, {Name: "ip_hash"}},
-		DoUpdates: clause.Assignments(map[string]any{"hits": gorm.Expr("hits + 1"), "updated_at": now}),
-	}).Create(&model.VisitLog{SiteID: siteID, Day: day, IPHash: ipHash, Hits: 1, CreatedAt: now, UpdatedAt: now}).Error
+	for _, it := range items {
+		hits := it.Hits
+		if hits <= 0 {
+			hits = 1
+		}
+		if err := r.db.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "site_id"}, {Name: "day"}, {Name: "ip_hash"}},
+			DoUpdates: clause.Assignments(map[string]any{"hits": gorm.Expr("hits + ?", hits), "updated_at": now}),
+		}).Create(&model.VisitLog{SiteID: it.SiteID, Day: it.Day, IPHash: it.IPHash, Hits: hits, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *VisitLogRepo) CountUV(siteID uint, day string) (int64, error) {
@@ -229,6 +308,39 @@ func (r *TopicRepo) Count(siteID uint) (int64, error) {
 	}
 	err := q.Count(&n).Error
 	return n, err
+}
+
+// HotTopic is a topic hub ranked by published article count in its cluster.
+type HotTopic struct {
+	ID           uint   `json:"id"`
+	Slug         string `json:"slug"`
+	Title        string `json:"title"`
+	ClusterGroup string `json:"cluster_group"`
+	Count        int64  `json:"count"`
+}
+
+// Hot returns topics with the most published articles (matched by category = cluster_group).
+func (r *TopicRepo) Hot(siteID uint, limit int) ([]HotTopic, error) {
+	if limit <= 0 {
+		limit = 8
+	}
+	var out []HotTopic
+	err := r.db.Raw(`
+SELECT t.id, t.slug, t.title, t.cluster_group,
+       COALESCE((SELECT COUNT(*) FROM articles a
+                 WHERE a.site_id = t.site_id AND a.status = ? AND a.category = t.cluster_group), 0) AS count
+FROM topics t
+WHERE t.site_id = ?
+ORDER BY count DESC, t.id DESC
+LIMIT ?`, model.ArticlePublished, siteID, limit).Scan(&out).Error
+	return out, err
+}
+
+// UpdatedSince returns topics whose updated_at is on/after since.
+func (r *TopicRepo) UpdatedSince(siteID uint, since time.Time) ([]model.Topic, error) {
+	var out []model.Topic
+	err := r.db.Where("site_id = ? AND updated_at >= ?", siteID, since).Order("updated_at DESC").Find(&out).Error
+	return out, err
 }
 
 // ---------- WebhookLog ----------

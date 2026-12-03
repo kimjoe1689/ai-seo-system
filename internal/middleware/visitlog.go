@@ -6,6 +6,7 @@ import (
 	"log"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -14,18 +15,22 @@ import (
 )
 
 // VisitLogger records unique non-bot visitors (UV/IP estimates) asynchronously.
+// Events are buffered (4096) and flushed every 100 items or 2 seconds so SSR
+// never waits on the database. When the queue is full, events are dropped.
 type VisitLogger struct {
-	repo *repository.VisitLogRepo
-	ch   chan visitEvent
-	quit chan struct{}
-	done chan struct{}
-	once sync.Once
+	repo    *repository.VisitLogRepo
+	ch      chan visitEvent
+	quit    chan struct{}
+	done    chan struct{}
+	once    sync.Once
+	dropped atomic.Uint64
 }
 
 type visitEvent struct {
 	SiteID uint
 	Day    string
 	IPHash string
+	Hits   int64
 }
 
 func NewVisitLogger(repo *repository.VisitLogRepo) *VisitLogger {
@@ -36,42 +41,63 @@ func NewVisitLogger(repo *repository.VisitLogRepo) *VisitLogger {
 
 func (v *VisitLogger) loop() {
 	defer close(v.done)
-	ticker := time.NewTicker(3 * time.Second)
+	const maxBatch = 100
+	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
-	flush := func(batch []visitEvent) {
-		for _, e := range batch {
-			if err := v.repo.Touch(e.SiteID, e.Day, e.IPHash); err != nil {
-				log.Printf("[visitlog] touch: %v", err)
-			}
+
+	agg := map[string]*visitEvent{}
+	flush := func() {
+		if len(agg) == 0 {
+			return
+		}
+		batch := make([]repository.VisitTouch, 0, len(agg))
+		for _, e := range agg {
+			batch = append(batch, repository.VisitTouch{
+				SiteID: e.SiteID, Day: e.Day, IPHash: e.IPHash, Hits: e.Hits,
+			})
+		}
+		if err := v.repo.TouchBatch(batch); err != nil {
+			log.Printf("[visitlog] touch batch %d: %v", len(batch), err)
+		}
+		agg = map[string]*visitEvent{}
+	}
+	add := func(e visitEvent) {
+		if e.Hits <= 0 {
+			e.Hits = 1
+		}
+		key := strconv.FormatUint(uint64(e.SiteID), 10) + "|" + e.Day + "|" + e.IPHash
+		if cur, ok := agg[key]; ok {
+			cur.Hits += e.Hits
+			return
+		}
+		cp := e
+		agg[key] = &cp
+		if len(agg) >= maxBatch {
+			flush()
 		}
 	}
-	batch := make([]visitEvent, 0, 100)
 	for {
 		select {
 		case e := <-v.ch:
-			batch = append(batch, e)
-			if len(batch) >= 100 {
-				flush(batch)
-				batch = batch[:0]
-			}
+			add(e)
 		case <-ticker.C:
-			if len(batch) > 0 {
-				flush(batch)
-				batch = batch[:0]
-			}
+			flush()
 		case <-v.quit:
 			for {
 				select {
 				case e := <-v.ch:
-					batch = append(batch, e)
+					add(e)
 				default:
-					flush(batch)
+					flush()
 					return
 				}
 			}
 		}
 	}
 }
+
+// Dropped returns how many visit events were silently discarded when the buffer was full.
+func (v *VisitLogger) Dropped() uint64 { return v.dropped.Load() }
 
 func (v *VisitLogger) Close() {
 	v.once.Do(func() { close(v.quit) })
@@ -94,11 +120,12 @@ func (v *VisitLogger) Middleware() gin.HandlerFunc {
 		}
 		day := time.Now().Format("2006-01-02")
 		sum := sha256.Sum256([]byte(day + "|" + c.ClientIP() + "|" + strconv.FormatUint(uint64(site.ID), 10)))
-		ev := visitEvent{SiteID: site.ID, Day: day, IPHash: hex.EncodeToString(sum[:16])}
+		ev := visitEvent{SiteID: site.ID, Day: day, IPHash: hex.EncodeToString(sum[:16]), Hits: 1}
 		select {
 		case <-v.quit:
 		case v.ch <- ev:
 		default:
+			v.dropped.Add(1)
 		}
 	}
 }

@@ -110,6 +110,13 @@ type CTABlock struct {
 	Position string // mid | end
 }
 
+// TopicLink is a sidebar / footer entry for a topic hub.
+type TopicLink struct {
+	Title string
+	URL   string
+	Count int64
+}
+
 type PageData struct {
 	Site        *model.Site
 	Lang        string
@@ -130,6 +137,7 @@ type PageData struct {
 	Article    *ArticleView
 	Related    []ArticleView
 	Trending   []ArticleView // latest published articles, used by "hot list" modules
+	HotTopics  []TopicLink   // topic hubs ranked by article count
 	Categories []repository.NameCount
 	Tags       []repository.NameCount
 
@@ -388,6 +396,20 @@ func (h *Handler) sidebar(site *model.Site, p *PageData) {
 		SiteID: site.ID, Page: repository.Page{Page: 1, PageSize: 10},
 	}); err == nil {
 		p.Trending = h.views(p.BaseURL, list)
+	}
+	if topics, err := h.repos.Topics.Hot(site.ID, 8); err == nil {
+		out := make([]TopicLink, 0, len(topics))
+		for _, t := range topics {
+			if t.Count <= 0 && t.Slug == "" {
+				continue
+			}
+			out = append(out, TopicLink{
+				Title: t.Title,
+				URL:   model.TopicPath(t.Slug),
+				Count: t.Count,
+			})
+		}
+		p.HotTopics = out
 	}
 }
 

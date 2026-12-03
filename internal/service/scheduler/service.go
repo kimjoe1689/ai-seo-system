@@ -338,7 +338,87 @@ func (s *Service) EnsureTopic(ctx context.Context, site *model.Site, cluster, ve
 		}
 	}
 	s.InvalidateSite(site.ID)
+	// Topic hubs are high-value landing pages: push on create/refresh.
+	s.PushTopic(ctx, site, t)
 	return nil
+}
+
+// PushTopic notifies search engines about a topic hub URL.
+func (s *Service) PushTopic(ctx context.Context, site *model.Site, topic *model.Topic) {
+	if s.Pusher == nil || site == nil || topic == nil || topic.Slug == "" {
+		return
+	}
+	pageURL := s.SiteBaseURL(site) + model.TopicPath(topic.Slug)
+	googleJSON := s.Repos.Settings.GetOr(seo_push.KeyGoogleServiceAccount, "")
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	for _, r := range s.Pusher.PushAll(ctx, site, []string{pageURL}, googleJSON) {
+		_ = s.Repos.PushLogs.Create(&model.PushLog{
+			SiteID: site.ID, ArticleID: 0, Engine: r.Engine, URL: r.URL, Success: r.Success, Response: r.Response,
+		})
+		if !r.Success {
+			log.Printf("[push] topic %s %s failed: %s", r.Engine, r.URL, r.Response)
+		}
+	}
+}
+
+// PushRecentURLs queues article re-pushes and immediately pushes topic hubs
+// that were created/updated in the last 24 hours without a successful push.
+func (s *Service) PushRecentURLs(ctx context.Context, siteID uint) (articlesQueued, topicsPushed int, err error) {
+	site, err := s.Repos.Sites.Get(siteID)
+	if err != nil {
+		return 0, 0, err
+	}
+	since := time.Now().Add(-24 * time.Hour)
+	arts, err := s.Repos.Articles.PendingPush(siteID, since, 200)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, art := range arts {
+		if e := s.queue.EnqueuePush(ctx, PushPayload{ArticleID: art.ID}); e == nil {
+			articlesQueued++
+		}
+	}
+	topics, err := s.Repos.Topics.UpdatedSince(siteID, since)
+	if err != nil {
+		return articlesQueued, 0, err
+	}
+	for i := range topics {
+		s.PushTopic(ctx, site, &topics[i])
+		topicsPushed++
+	}
+	return articlesQueued, topicsPushed, nil
+}
+
+// BackfillCovers generates original covers for published articles missing one.
+func (s *Service) BackfillCovers(ctx context.Context, siteID uint) (int, error) {
+	site, err := s.Repos.Sites.Get(siteID)
+	if err != nil {
+		return 0, err
+	}
+	arts, err := s.Repos.Articles.WithoutCover(siteID, 500)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for i := range arts {
+		art := &arts[i]
+		if cover := s.ensureCover(ctx, site, art); cover != "" {
+			art.CoverImageURL = cover
+			if err := s.Repos.Articles.Save(art); err == nil {
+				n++
+			}
+		}
+	}
+	if n > 0 {
+		s.InvalidateSite(siteID)
+	}
+	return n, nil
+}
+
+// RetryFailedKeywords resets failed keywords to pending for re-queueing.
+func (s *Service) RetryFailedKeywords(siteID uint) (int64, error) {
+	return s.Repos.Keywords.ResetFailed(siteID)
 }
 
 func truncateRunes(s string, n int) string {
@@ -668,7 +748,13 @@ func (s *Service) maybePrune(now time.Time) {
 		return
 	}
 	s.lastPrune = now
-	cutoff := now.AddDate(0, 0, -90).Format("2006-01-02")
+	// Roll up yesterday into DailyStat before pruning detail rows.
+	yesterday := now.AddDate(0, 0, -1).Format("2006-01-02")
+	s.rollupDailyStat(yesterday)
+	// Also refresh today's snapshot so the dashboard can fall back immediately.
+	s.rollupDailyStat(now.Format("2006-01-02"))
+
+	cutoff := now.AddDate(0, 0, -7).Format("2006-01-02")
 	if err := s.Repos.BotLogs.PruneBefore(cutoff); err != nil {
 		log.Printf("[tick] prune bot logs: %v", err)
 	}
@@ -681,5 +767,69 @@ func (s *Service) maybePrune(now time.Time) {
 		if err := s.Repos.WebhookLogs.PruneBefore(now.AddDate(0, 0, -14)); err != nil {
 			log.Printf("[tick] prune webhook logs: %v", err)
 		}
+	}
+}
+
+// RollupDailyStat aggregates VisitLog / BotLog / publish / push metrics for one day.
+// Exported for tests and admin tooling.
+func (s *Service) RollupDailyStat(day string) { s.rollupDailyStat(day) }
+
+func (s *Service) rollupDailyStat(day string) {
+	if s.Repos.DailyStats == nil {
+		return
+	}
+	sites, err := s.Repos.Sites.List()
+	if err != nil {
+		log.Printf("[tick] daily stat sites: %v", err)
+		return
+	}
+	start, err := time.ParseInLocation("2006-01-02", day, time.Local)
+	if err != nil {
+		return
+	}
+	end := start.Add(24 * time.Hour)
+	for _, site := range sites {
+		uv, _ := s.Repos.VisitLogs.CountUV(site.ID, day)
+		pv, _ := s.Repos.VisitLogs.SumHits(site.ID, day)
+		botTotal, _ := s.Repos.BotLogs.CountDay(site.ID, day)
+		var aiHits int64
+		if rows, err := s.Repos.BotLogs.CountDayByBot(site.ID, day); err == nil {
+			for _, row := range rows {
+				// BotCategory lives in middleware; mirror AI names here to avoid a cycle.
+				if isAIBotName(row.Bot) {
+					aiHits += row.Count
+				}
+			}
+		}
+		published, _ := s.Repos.Articles.CountPublishedSince(site.ID, start)
+		// CountPublishedSince is cumulative from start; subtract those after end.
+		afterEnd, _ := s.Repos.Articles.CountPublishedSince(site.ID, end)
+		dayPublished := published - afterEnd
+		if dayPublished < 0 {
+			dayPublished = 0
+		}
+		pushOK, _ := s.Repos.PushLogs.CountSuccessDay(site.ID, day)
+		_ = s.Repos.DailyStats.Upsert(&model.DailyStat{
+			SiteID:            site.ID,
+			Day:               day,
+			RealUV:            uv,
+			RealPV:            pv,
+			BotHits:           botTotal,
+			AIBotHits:         aiHits,
+			ArticlesPublished: dayPublished,
+			PushSuccess:       pushOK,
+		})
+	}
+}
+
+func isAIBotName(name string) bool {
+	switch name {
+	case "GPTBot", "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "ClaudeBot",
+		"Google-Extended", "Bytespider", "PetalBot", "Applebot-Extended",
+		"Meta-ExternalAgent", "Amazonbot", "CCBot", "Cohere", "YouBot",
+		"DuckAssistBot", "DeepSeekBot", "Quark":
+		return true
+	default:
+		return false
 	}
 }

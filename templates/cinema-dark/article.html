@@ -107,6 +107,12 @@
         {{range .Related}}<div class="mini"><a class="poster__art" href="{{.URL}}" style="--h:{{hue .Title}}" aria-label="{{.Title}}">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy" width="128" height="192">{{else}}<span class="poster__glyph" aria-hidden="true">{{initial .Title}}</span>{{end}}</a><a class="t" href="{{.URL}}">{{.Title}}</a></div>{{end}}
       </section>
       {{end}}
+      {{if .HotTopics}}
+      <section>
+        <h2>{{.T "hot_topics"}}</h2>
+        <ol class="lineup">{{range .HotTopics}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ol>
+      </section>
+      {{end}}
       {{if .Trending}}
       <section>
         <h2>{{.T "trending"}}</h2>

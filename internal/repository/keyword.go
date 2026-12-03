@@ -98,6 +98,14 @@ func (r *KeywordRepo) ResetStuck() error {
 		Update("status", model.KeywordPending).Error
 }
 
+// ResetFailed sets all failed keywords of a site back to pending so they re-enter the queue.
+func (r *KeywordRepo) ResetFailed(siteID uint) (int64, error) {
+	res := r.db.Model(&model.Keyword{}).
+		Where("site_id = ? AND status = ?", siteID, model.KeywordFailed).
+		Updates(map[string]any{"status": model.KeywordPending, "error_msg": ""})
+	return res.RowsAffected, res.Error
+}
+
 // PickPending returns the highest priority pending keywords of a site.
 func (r *KeywordRepo) PickPending(siteID uint, limit int) ([]model.Keyword, error) {
 	var out []model.Keyword

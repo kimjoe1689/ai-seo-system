@@ -4,6 +4,7 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -108,17 +109,18 @@ func BotCategory(name string) string {
 }
 
 // BotLogger records search engine crawler visits asynchronously: requests
-// push to a buffered channel and a single goroutine batch-inserts them, so the
-// crawler hot path never waits on the database.
+// push to a buffered channel (4096) and a single goroutine batch-inserts them
+// every 100 rows or 2 seconds, so the crawler hot path never waits on the DB.
 //
 // The channel is never closed: handlers that outlive the HTTP shutdown window
 // may still log, and a send on a closed channel would panic.
 type BotLogger struct {
-	repo *repository.BotLogRepo
-	ch   chan model.BotLog
-	quit chan struct{}
-	done chan struct{}
-	once sync.Once
+	repo    *repository.BotLogRepo
+	ch      chan model.BotLog
+	quit    chan struct{}
+	done    chan struct{}
+	once    sync.Once
+	dropped atomic.Uint64
 }
 
 func NewBotLogger(repo *repository.BotLogRepo) *BotLogger {
@@ -131,7 +133,7 @@ func (b *BotLogger) loop() {
 	defer close(b.done)
 	const maxBatch = 100
 	batch := make([]model.BotLog, 0, maxBatch)
-	ticker := time.NewTicker(3 * time.Second)
+	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 
 	flush := func() {
@@ -168,6 +170,9 @@ func (b *BotLogger) loop() {
 		}
 	}
 }
+
+// Dropped returns how many bot log events were silently discarded when the buffer was full.
+func (b *BotLogger) Dropped() uint64 { return b.dropped.Load() }
 
 // Close flushes pending rows and stops the writer goroutine. Entries logged
 // afterwards are dropped.
@@ -206,6 +211,7 @@ func (b *BotLogger) Middleware() gin.HandlerFunc {
 		case <-b.quit:
 		case b.ch <- entry:
 		default: // queue full: drop rather than block crawlers
+			b.dropped.Add(1)
 		}
 	}
 }

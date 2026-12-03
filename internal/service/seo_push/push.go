@@ -36,6 +36,12 @@ type Result struct {
 	Response string
 }
 
+type baiduDayQuota struct {
+	day       string // YYYY-MM-DD
+	remain    int
+	exhausted bool
+}
+
 type Pusher struct {
 	http *http.Client
 
@@ -44,8 +50,9 @@ type Pusher struct {
 	GoogleEndpoint   string
 	BaiduEndpoint    string
 
-	mu     sync.Mutex
-	tokens map[string]cachedToken
+	mu         sync.Mutex
+	tokens     map[string]cachedToken
+	baiduQuota map[string]baiduDayQuota // keyed by site id
 }
 
 type cachedToken struct {
@@ -117,6 +124,10 @@ func (p *Pusher) IndexNow(ctx context.Context, site *model.Site, urls []string) 
 
 func (p *Pusher) Baidu(ctx context.Context, site *model.Site, urls []string) Result {
 	res := Result{Engine: EngineBaidu, URL: strings.Join(urls, ", ")}
+	if paused, msg := p.baiduPaused(site.ID); paused {
+		res.Response = msg
+		return res
+	}
 	endpoint := fmt.Sprintf("%s?site=%s&token=%s", p.BaiduEndpoint, url.QueryEscape(site.Domain), url.QueryEscape(site.BaiduToken))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(strings.Join(urls, "\n")))
 	if err != nil {
@@ -129,8 +140,7 @@ func (p *Pusher) Baidu(ctx context.Context, site *model.Site, urls []string) Res
 		res.Response = err.Error()
 		return res
 	}
-	res.Success = status == http.StatusOK && strings.Contains(text, `"success"`)
-	res.Response = fmt.Sprintf("HTTP %d %s", status, text)
+	applyBaiduResult(&res, status, text, site.ID, p)
 	return res
 }
 

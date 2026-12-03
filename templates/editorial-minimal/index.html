@@ -3,5 +3,11 @@
   <h1 class="kicker" style="display:block;text-align:center;margin:40px 0 0">{{.H1}} · {{.T "latest"}}</h1>
   {{if .Articles}}{{template "issue" .}}{{else}}<p class="dek" style="text-align:center;padding:60px 0">{{.T "no_articles"}}</p>{{end}}
   {{template "turn" .}}
+  {{if .HotTopics}}
+  <nav class="further" aria-label="{{.T "hot_topics"}}" style="margin:48px auto;max-width:42rem">
+    <h2>{{.T "hot_topics"}}</h2>
+    <ul>{{range .HotTopics}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul>
+  </nav>
+  {{end}}
 </main>
 {{end}}

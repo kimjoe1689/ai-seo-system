@@ -37,6 +37,12 @@
       <ul class="mod-bd rel-grid news-list">{{range .Related}}<li><a href="{{.URL}}" title="{{.Title}}">{{.Title}}</a></li>{{end}}</ul>
     </section>
     {{end}}
+    {{if .HotTopics}}
+    <section class="mod">
+      <div class="mod-hd"><h2>{{.T "hot_topics"}}</h2></div>
+      <ul class="mod-bd news-list">{{range .HotTopics}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul>
+    </section>
+    {{end}}
   </main>
 
   <div>

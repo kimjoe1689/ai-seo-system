@@ -371,9 +371,25 @@ type VisitLog struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// DailyStat is a per-site daily rollup used by dashboard trends after raw
+// VisitLog / BotLog rows are pruned (retention: 7 days of detail).
+type DailyStat struct {
+	ID                uint      `gorm:"primaryKey" json:"id"`
+	SiteID            uint      `gorm:"not null;uniqueIndex:uniq_daily_stat" json:"site_id"`
+	Day               string    `gorm:"size:10;not null;uniqueIndex:uniq_daily_stat;index" json:"day"`
+	RealUV            int64     `gorm:"not null;default:0" json:"real_uv"`
+	RealPV            int64     `gorm:"not null;default:0" json:"real_pv"`
+	BotHits           int64     `gorm:"not null;default:0" json:"bot_hits"`
+	AIBotHits         int64     `gorm:"not null;default:0" json:"ai_bot_hits"`
+	ArticlesPublished int64     `gorm:"not null;default:0" json:"articles_published"`
+	PushSuccess       int64     `gorm:"not null;default:0" json:"push_success"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
 // AutoMigrate creates / updates every table.
 func AutoMigrate(db *gorm.DB) error {
-	return db.AutoMigrate(&Site{}, &Keyword{}, &Article{}, &Topic{}, &BotLog{}, &VisitLog{}, &PushLog{}, &WebhookLog{}, &User{}, &Setting{})
+	return db.AutoMigrate(&Site{}, &Keyword{}, &Article{}, &Topic{}, &BotLog{}, &VisitLog{}, &DailyStat{}, &PushLog{}, &WebhookLog{}, &User{}, &Setting{})
 }
 
 // ArticlePath is the public URL path of an article (shared by templates, sitemap and internal links).

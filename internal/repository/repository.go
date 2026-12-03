@@ -24,6 +24,7 @@ type Repos struct {
 	Articles    *ArticleRepo
 	BotLogs     *BotLogRepo
 	VisitLogs   *VisitLogRepo
+	DailyStats  *DailyStatRepo
 	Topics      *TopicRepo
 	PushLogs    *PushLogRepo
 	WebhookLogs *WebhookLogRepo
@@ -39,6 +40,7 @@ func New(db *gorm.DB) *Repos {
 		Articles:    &ArticleRepo{db},
 		BotLogs:     &BotLogRepo{db},
 		VisitLogs:   &VisitLogRepo{db},
+		DailyStats:  &DailyStatRepo{db},
 		Topics:      &TopicRepo{db},
 		PushLogs:    &PushLogRepo{db},
 		WebhookLogs: &WebhookLogRepo{db},

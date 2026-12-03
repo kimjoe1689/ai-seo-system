@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -409,6 +410,72 @@ func (h *Handler) ListWebhookLogs(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"items": logs})
+}
+
+// PushSiteURLs queues a batch re-push of articles + topic hubs from the last 24h
+// that were never pushed successfully or whose last push failed.
+func (h *Handler) PushSiteURLs(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	if _, err := h.repos.Sites.Get(id); err != nil {
+		dbError(c, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Minute)
+	defer cancel()
+	articles, topics, err := h.svc.PushRecentURLs(ctx, id)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"ok":              true,
+		"articles_queued": articles,
+		"topics_pushed":   topics,
+	})
+}
+
+// BackfillSiteCovers asynchronously generates covers for published articles missing one.
+func (h *Handler) BackfillSiteCovers(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	if _, err := h.repos.Sites.Get(id); err != nil {
+		dbError(c, err)
+		return
+	}
+	go func(siteID uint) {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+		defer cancel()
+		n, err := h.svc.BackfillCovers(ctx, siteID)
+		if err != nil {
+			log.Printf("[backfill-covers] site %d: %v", siteID, err)
+			return
+		}
+		log.Printf("[backfill-covers] site %d filled %d covers", siteID, n)
+	}(id)
+	c.JSON(http.StatusAccepted, gin.H{"started": true})
+}
+
+// RetryFailedKeywords resets failed keywords of a site to pending.
+func (h *Handler) RetryFailedKeywords(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	if _, err := h.repos.Sites.Get(id); err != nil {
+		dbError(c, err)
+		return
+	}
+	n, err := h.svc.RetryFailedKeywords(id)
+	if err != nil {
+		serverError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true, "reset": n})
 }
 
 func (h *Handler) DeleteSite(c *gin.Context) {

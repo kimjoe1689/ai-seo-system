@@ -66,6 +66,14 @@
 
 {{define "sidebar"}}
 <aside class="space-y-8">
+  {{if .HotTopics}}
+  <section class="bg-white border border-stone-200 p-5">
+    <h2 class="text-sm font-bold uppercase tracking-widest text-stone-900 border-b-2 border-rose-600 pb-2 inline-block">{{.T "hot_topics"}}</h2>
+    <ul class="mt-4 space-y-2 text-sm">
+      {{range .HotTopics}}<li class="flex justify-between gap-2"><a href="{{.URL}}" class="hover:text-rose-700">{{.Title}}</a><span class="text-stone-400 shrink-0">{{.Count}}</span></li>{{end}}
+    </ul>
+  </section>
+  {{end}}
   {{if .Categories}}
   <section class="bg-white border border-stone-200 p-5">
     <h2 class="text-sm font-bold uppercase tracking-widest text-stone-900 border-b-2 border-rose-600 pb-2 inline-block">{{.T "categories"}}</h2>

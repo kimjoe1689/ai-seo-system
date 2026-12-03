@@ -67,6 +67,12 @@
       <ul class="panel-body link-list">{{range .Related}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul>
     </section>
     {{end}}
+    {{if .HotTopics}}
+    <section class="panel" style="margin-bottom:16px">
+      <h2 class="panel-title">{{.T "hot_topics"}}</h2>
+      <ul class="panel-body link-list">{{range .HotTopics}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul>
+    </section>
+    {{end}}
     {{template "side-panels" .}}
   </aside>
 </div>

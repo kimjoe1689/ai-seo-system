@@ -41,6 +41,12 @@
       <ul>{{range .Related}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul>
     </nav>
     {{end}}
+    {{if .HotTopics}}
+    <nav class="further" aria-label="{{.T "hot_topics"}}">
+      <h2>{{.T "hot_topics"}}</h2>
+      <ul>{{range .HotTopics}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul>
+    </nav>
+    {{end}}
   </article>
 </main>
 {{end}}

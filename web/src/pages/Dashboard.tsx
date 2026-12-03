@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Bot, CalendarCheck, FileClock, FileText, Globe, Image as ImageIcon, KeyRound, Play, Search, Sparkles, Target, Users } from 'lucide-react'
+import { Bot, CalendarCheck, FileClock, FileText, Globe, Image as ImageIcon, KeyRound, Play, Search, Sparkles, Target, Upload, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
@@ -60,6 +60,18 @@ export default function Dashboard() {
     onError: (e) => toast.error(errMsg(e)),
   })
 
+  const batchPush = useMutation({
+    mutationFn: () => {
+      if (!siteId) throw new Error('Select a site first')
+      return api.post<{ articles_queued: number; topics_pushed: number }>(`/sites/${siteId}/push-urls`)
+    },
+    onSuccess: (res) => {
+      toast.success(`Queued ${res.articles_queued} articles, pushed ${res.topics_pushed} topics`)
+      overview.refetch()
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  })
+
   const o = overview.data
   const botNames = bots.data?.bots ?? []
   // recharts needs an explicit 0 for days without hits, otherwise the areas break
@@ -100,6 +112,14 @@ export default function Dashboard() {
                 <SelectItem value="90">Last 90 days</SelectItem>
               </SelectContent>
             </Select>
+            <Button
+              variant="outline"
+              onClick={() => batchPush.mutate()}
+              disabled={batchPush.isPending || !siteId}
+              title={!siteId ? 'Select a site to batch-push' : 'Push recent unpublished / failed URLs'}
+            >
+              <Upload /> 一键批量补推
+            </Button>
             <Button variant="outline" onClick={() => run.mutate()} disabled={run.isPending}>
               <Play /> Run scheduler now
             </Button>

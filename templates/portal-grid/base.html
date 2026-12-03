@@ -161,6 +161,12 @@ a{color:#222;text-decoration:none}a:hover{color:#d6202a}
     <ol class="mod-bd rank-list">{{range $i, $a := .Trending}}<li><i>{{add $i 1}}</i><a href="{{$a.URL}}" title="{{$a.Title}}">{{$a.Title}}</a></li>{{end}}</ol>
   </section>
   {{end}}
+  {{if .HotTopics}}
+  <section class="mod">
+    <div class="mod-hd"><h2>{{.T "hot_topics"}}</h2></div>
+    <ul class="mod-bd news-list">{{range .HotTopics}}<li><a href="{{.URL}}">{{.Title}}（{{.Count}}）</a></li>{{end}}</ul>
+  </section>
+  {{end}}
   {{if .Tags}}
   <section class="mod">
     <div class="mod-hd"><h2>{{.T "popular_tags"}}</h2></div>

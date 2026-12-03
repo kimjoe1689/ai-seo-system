@@ -279,12 +279,83 @@ func (r *ArticleRepo) Tags(siteID uint, limit int) ([]NameCount, error) {
 }
 
 func (r *ArticleRepo) Related(siteID, excludeID uint, category string, limit int) ([]model.Article, error) {
-	var out []model.Article
-	q := r.db.Select(listColumns).Where("site_id = ? AND status = ? AND id <> ?", siteID, model.ArticlePublished, excludeID)
-	if category != "" {
-		q = q.Where("category = ?", category)
+	if limit <= 0 {
+		limit = 6
 	}
-	err := q.Order("published_at DESC").Limit(limit).Find(&out).Error
+	var out []model.Article
+	seen := map[uint]struct{}{excludeID: {}}
+	appendUnique := func(items []model.Article) {
+		for _, a := range items {
+			if _, ok := seen[a.ID]; ok {
+				continue
+			}
+			seen[a.ID] = struct{}{}
+			out = append(out, a)
+			if len(out) >= limit {
+				return
+			}
+		}
+	}
+	// Prefer same cluster/category (keeps old posts linking to newer siblings).
+	if category != "" {
+		var same []model.Article
+		_ = r.db.Select(listColumns).
+			Where("site_id = ? AND status = ? AND id <> ? AND category = ?", siteID, model.ArticlePublished, excludeID, category).
+			Order("published_at DESC").Limit(limit).Find(&same)
+		appendUnique(same)
+	}
+	if len(out) < limit {
+		var latest []model.Article
+		_ = r.db.Select(listColumns).
+			Where("site_id = ? AND status = ? AND id <> ?", siteID, model.ArticlePublished, excludeID).
+			Order("published_at DESC").Limit(limit * 2).Find(&latest)
+		appendUnique(latest)
+	}
+	return out, nil
+}
+
+// WithoutCover lists published articles missing a cover image.
+func (r *ArticleRepo) WithoutCover(siteID uint, limit int) ([]model.Article, error) {
+	if limit <= 0 {
+		limit = 200
+	}
+	var out []model.Article
+	err := r.db.Select(listColumns).
+		Where("site_id = ? AND status = ? AND (cover_image_url = '' OR cover_image_url IS NULL)", siteID, model.ArticlePublished).
+		Order("id ASC").Limit(limit).Find(&out).Error
+	return out, err
+}
+
+// PendingPush returns published articles from the last window that have never
+// been pushed successfully, or whose latest push attempt failed.
+func (r *ArticleRepo) PendingPush(siteID uint, since time.Time, limit int) ([]model.Article, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	var out []model.Article
+	err := r.db.Raw(`
+SELECT a.id, a.site_id, a.keyword_id, a.slug, a.title, a.meta_description, a.cover_image_url,
+       a.status, a.published_at, a.category, a.tags, a.prompt_profile, a.created_at, a.updated_at
+FROM articles a
+WHERE a.site_id = ? AND a.status = ? AND a.published_at >= ?
+  AND (
+    NOT EXISTS (
+      SELECT 1 FROM push_logs p
+      WHERE p.article_id = a.id AND p.success = ? AND p.engine <> 'webhook'
+    )
+    OR EXISTS (
+      SELECT 1 FROM push_logs p
+      WHERE p.article_id = a.id AND p.success = ? AND p.engine <> 'webhook'
+        AND p.created_at >= ?
+        AND NOT EXISTS (
+          SELECT 1 FROM push_logs p2
+          WHERE p2.article_id = a.id AND p2.success = ? AND p2.engine <> 'webhook'
+            AND p2.created_at > p.created_at
+        )
+    )
+  )
+ORDER BY a.published_at DESC
+LIMIT ?`, siteID, model.ArticlePublished, since, true, false, since, true, limit).Scan(&out).Error
 	return out, err
 }
 

@@ -20,6 +20,12 @@
   </main>
 
   <aside>
+    {{if .HotTopics}}
+    <section class="panel" style="margin-bottom:16px">
+      <h2 class="panel-title">{{.T "hot_topics"}}</h2>
+      <ul class="panel-body link-list">{{range .HotTopics}}<li><a href="{{.URL}}">{{.Title}}</a> <span style="color:#8c959f">({{.Count}})</span></li>{{end}}</ul>
+    </section>
+    {{end}}
     {{if .Categories}}
     <section class="panel" style="margin-bottom:16px">
       <h2 class="panel-title">{{.T "categories"}}</h2>

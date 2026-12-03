@@ -116,10 +116,13 @@ func (h *Handler) DashboardArticles(c *gin.Context) {
 
 // DashboardBots: crawl frequency trend per day, split by bot and by category
 // (traditional search engines vs AI / LLM crawlers vs other bots).
+// Historical days prefer DailyStat (survives the 7-day BotLog prune); raw
+// BotLogs still fill per-bot detail when available.
 func (h *Handler) DashboardBots(c *gin.Context) {
 	days := daysParam(c)
 	list := dayRange(days)
-	rows, err := h.repos.BotLogs.Trend(uintQuery(c, "site_id"), list[0])
+	siteID := uintQuery(c, "site_id")
+	rows, err := h.repos.BotLogs.Trend(siteID, list[0])
 	if err != nil {
 		serverError(c, err)
 		return
@@ -132,6 +135,19 @@ func (h *Handler) DashboardBots(c *gin.Context) {
 		}
 		perDay[r.Day][r.Bot] += r.Count
 		totals[r.Bot] += r.Count
+	}
+	statByDay := map[string]model.DailyStat{}
+	if h.repos.DailyStats != nil {
+		if stats, err := h.repos.DailyStats.List(siteID, list[0]); err == nil {
+			for _, s := range stats {
+				// Multi-site overview: sum into one synthetic row per day.
+				cur := statByDay[s.Day]
+				cur.Day = s.Day
+				cur.BotHits += s.BotHits
+				cur.AIBotHits += s.AIBotHits
+				statByDay[s.Day] = cur
+			}
+		}
 	}
 	newCats := func() map[string]int64 {
 		return map[string]int64{middleware.BotCategorySearch: 0, middleware.BotCategoryAI: 0, middleware.BotCategoryOther: 0}
@@ -149,10 +165,24 @@ func (h *Handler) DashboardBots(c *gin.Context) {
 		if p.Bots == nil {
 			p.Bots = map[string]int64{}
 		}
-		for name, n := range p.Bots {
-			p.Total += n
-			p.Categories[middleware.BotCategory(name)] += n
-			catTotals[middleware.BotCategory(name)] += n
+		if len(p.Bots) > 0 {
+			for name, n := range p.Bots {
+				p.Total += n
+				p.Categories[middleware.BotCategory(name)] += n
+				catTotals[middleware.BotCategory(name)] += n
+			}
+		} else if st, ok := statByDay[d]; ok && st.BotHits > 0 {
+			p.Total = st.BotHits
+			p.Categories[middleware.BotCategoryAI] = st.AIBotHits
+			searchish := st.BotHits - st.AIBotHits
+			if searchish < 0 {
+				searchish = 0
+			}
+			p.Categories[middleware.BotCategorySearch] = searchish
+			p.Bots["(daily)"] = st.BotHits
+			totals["(daily)"] += st.BotHits
+			catTotals[middleware.BotCategoryAI] += st.AIBotHits
+			catTotals[middleware.BotCategorySearch] += searchish
 		}
 		series = append(series, p)
 	}

@@ -62,6 +62,9 @@ func (h *Handler) Register(r *gin.Engine) {
 	auth.DELETE("/sites/:id", h.DeleteSite)
 	auth.POST("/sites/:id/test-webhook", h.TestWebhook)
 	auth.GET("/sites/:id/webhook-logs", h.ListWebhookLogs)
+	auth.POST("/sites/:id/push-urls", h.PushSiteURLs)
+	auth.POST("/sites/:id/backfill-covers", h.BackfillSiteCovers)
+	auth.POST("/sites/:id/retry-failed-keywords", h.RetryFailedKeywords)
 
 	auth.GET("/keywords", h.ListKeywords)
 	auth.POST("/keywords", h.CreateKeyword)

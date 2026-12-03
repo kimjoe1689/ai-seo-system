@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, ExternalLink, Eye, EyeOff, KeyRound, Loader2, Pencil, Plus, RefreshCw, ScrollText, Send, Trash2, X, XCircle } from 'lucide-react'
+import { CheckCircle2, ExternalLink, Eye, EyeOff, ImagePlus, KeyRound, Loader2, Pencil, Plus, RefreshCw, ScrollText, Send, Trash2, Upload, X, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { EmptyRow, Field, PageHeader, StatusBadge, errMsg } from '@/components/common'
@@ -572,6 +572,26 @@ export default function Sites() {
     onError: (e) => toast.error(errMsg(e)),
   })
 
+  const pushUrls = useMutation({
+    mutationFn: (id: number) =>
+      api.post<{ articles_queued: number; topics_pushed: number }>(`/sites/${id}/push-urls`),
+    onSuccess: (res) => toast.success(`Queued ${res.articles_queued} articles, pushed ${res.topics_pushed} topics`),
+    onError: (e) => toast.error(errMsg(e)),
+  })
+  const backfill = useMutation({
+    mutationFn: (id: number) => api.post(`/sites/${id}/backfill-covers`),
+    onSuccess: () => toast.success('Cover backfill started in background'),
+    onError: (e) => toast.error(errMsg(e)),
+  })
+  const retryKw = useMutation({
+    mutationFn: (id: number) => api.post<{ reset: number }>(`/sites/${id}/retry-failed-keywords`),
+    onSuccess: (res) => {
+      toast.success(`Reset ${res.reset} failed keywords to pending`)
+      qc.invalidateQueries({ queryKey: ['overview'] })
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  })
+
   const sites = data?.items ?? []
 
   return (
@@ -649,6 +669,33 @@ export default function Sites() {
                     <StatusBadge status={s.status} />
                   </TableCell>
                   <TableCell className="text-right">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      title="一键批量补推"
+                      disabled={pushUrls.isPending}
+                      onClick={() => pushUrls.mutate(s.id)}
+                    >
+                      <Upload />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      title="补齐缺失封面图"
+                      disabled={backfill.isPending}
+                      onClick={() => backfill.mutate(s.id)}
+                    >
+                      <ImagePlus />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      title="重试失败关键词"
+                      disabled={retryKw.isPending}
+                      onClick={() => retryKw.mutate(s.id)}
+                    >
+                      <RefreshCw />
+                    </Button>
                     <Button variant="ghost" size="icon" title="Webhook 投递日志" onClick={() => setLogsFor(s)}>
                       <ScrollText />
                     </Button>

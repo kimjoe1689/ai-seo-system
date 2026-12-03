@@ -23,6 +23,13 @@
     {{template "pager" .}}
   </section>
 
+  {{if .HotTopics}}
+  <section class="row">
+    <h2 class="row__title">{{.T "hot_topics"}}</h2>
+    <ul class="chips">{{range .HotTopics}}<li><a class="chip" href="{{.URL}}">{{.Title}} · {{.Count}}</a></li>{{end}}</ul>
+  </section>
+  {{end}}
+
   {{if .Categories}}
   <section class="row">
     <h2 class="row__title">{{.T "browse"}}</h2>
