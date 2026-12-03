@@ -177,6 +177,31 @@ func (r *ArticleRepo) CountPublished(siteID uint) (int64, error) {
 	return n, err
 }
 
+// CoverCoverage returns published articles with/without a cover image.
+func (r *ArticleRepo) CoverCoverage(siteID uint) (withCover, total int64, err error) {
+	q := r.db.Model(&model.Article{}).Where("status = ?", model.ArticlePublished)
+	if siteID > 0 {
+		q = q.Where("site_id = ?", siteID)
+	}
+	if err = q.Count(&total).Error; err != nil {
+		return 0, 0, err
+	}
+	err = q.Where("cover_image_url <> ''").Count(&withCover).Error
+	return withCover, total, err
+}
+
+// ListPublishedByCategory returns published articles in a category/cluster.
+func (r *ArticleRepo) ListPublishedByCategory(siteID uint, category string, limit int) ([]model.Article, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	var out []model.Article
+	err := r.db.Select(listColumns).
+		Where("site_id = ? AND status = ? AND category = ?", siteID, model.ArticlePublished, category).
+		Order("published_at DESC, id DESC").Limit(limit).Find(&out).Error
+	return out, err
+}
+
 func (r *ArticleRepo) OldestDrafts(siteID uint, limit int) ([]model.Article, error) {
 	var out []model.Article
 	err := r.db.Where("site_id = ? AND status = ?", siteID, model.ArticleDraft).

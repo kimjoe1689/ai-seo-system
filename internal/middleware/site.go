@@ -27,6 +27,7 @@ const HostCachePrefix = "host:"
 func IsSystemPath(path string) bool {
 	return path == "/api" || strings.HasPrefix(path, "/api/") ||
 		path == "/admin" || strings.HasPrefix(path, "/admin/") ||
+		path == "/assets" || strings.HasPrefix(path, "/assets/") ||
 		path == "/healthz" || path == "/readyz"
 }
 

@@ -150,7 +150,7 @@ func TestEndToEnd(t *testing.T) {
 	cfg := &config.Config{
 		Addr: ":0", Env: "dev", DBDriver: "sqlite", DBDSN: ":memory:",
 		JWTSecret: "test-secret", JWTExpire: time.Hour, AdminUser: "admin", AdminPassword: "password123",
-		TemplatesDir: "../../templates", AdminDistDir: t.TempDir(), DefaultTheme: "default",
+		TemplatesDir: "../../templates", AdminDistDir: t.TempDir(), DataDir: t.TempDir(), DefaultTheme: "default",
 		PublicScheme: "auto", EmbedWorker: true, WorkerConcurrency: 2, SchedulerEvery: time.Hour,
 	}
 	a, err := NewServer(cfg)

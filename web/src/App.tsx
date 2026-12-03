@@ -6,6 +6,7 @@ import { Layout } from '@/components/layout'
 import { useAuth } from '@/lib/auth'
 import { SiteProvider } from '@/lib/site-context'
 import Articles from '@/pages/Articles'
+import Blueprints from '@/pages/Blueprints'
 import Dashboard from '@/pages/Dashboard'
 import Keywords from '@/pages/Keywords'
 import Login from '@/pages/Login'
@@ -42,6 +43,7 @@ export default function App() {
         <Route element={<Protected />}>
           <Route index element={<Dashboard />} />
           <Route path="sites" element={<Sites />} />
+          <Route path="blueprints" element={<Blueprints />} />
           <Route path="keywords" element={<Keywords />} />
           <Route path="articles" element={<Articles />} />
           <Route path="settings" element={<Settings />} />

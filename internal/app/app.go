@@ -34,6 +34,7 @@ type App struct {
 	asynq    *scheduler.AsynqQueue
 	Renderer *seo.Renderer
 	BotLog   *middleware.BotLogger
+	VisitLog *middleware.VisitLogger
 }
 
 // base builds everything shared by server and worker.
@@ -87,6 +88,7 @@ func NewServer(cfg *config.Config) (*App, error) {
 	a.Svc.SetQueue(a.Queue)
 
 	a.BotLog = middleware.NewBotLogger(a.Repos.BotLogs)
+	a.VisitLog = middleware.NewVisitLogger(a.Repos.VisitLogs)
 	return a, nil
 }
 
@@ -109,9 +111,11 @@ func (a *App) Router() *gin.Engine {
 	r.Use(middleware.SecurityHeaders())
 	r.Use(middleware.SiteResolver(a.Repos, a.Cache)) // tenant routing by Host
 	r.Use(a.BotLog.Middleware())                     // crawler analytics
+	r.Use(a.VisitLog.Middleware())                   // human UV / IP estimates
 
 	r.GET("/healthz", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	r.GET("/readyz", a.readyz)
+	registerCoverAssets(r, a.Cfg.DataDir)
 
 	api.New(a.Cfg, a.Repos, a.Cache, a.Svc, a.Renderer).Register(r)
 	registerAdmin(r, a.Cfg.AdminDistDir)
@@ -175,6 +179,9 @@ func (a *App) Shutdown(ctx context.Context) {
 	}
 	if a.BotLog != nil {
 		a.BotLog.Close()
+	}
+	if a.VisitLog != nil {
+		a.VisitLog.Close()
 	}
 	a.Cache.Close()
 	log.Println("[shutdown] done")

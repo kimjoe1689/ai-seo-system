@@ -58,6 +58,16 @@ func (h *Handler) DashboardOverview(c *gin.Context) {
 	} else {
 		h.repos.DB.Model(&model.Article{}).Where("status = ?", model.ArticleDraft).Count(&drafts)
 	}
+	uvToday, _ := h.repos.VisitLogs.CountUV(siteID, today)
+	ipHitsToday, _ := h.repos.VisitLogs.SumHits(siteID, today)
+	pushRate, pushOK, pushTotal := h.repos.PushLogs.SuccessRate(siteID, midnight)
+	coverWith, coverTotal, _ := h.repos.Articles.CoverCoverage(siteID)
+	coverRate := 0.0
+	if coverTotal > 0 {
+		coverRate = float64(coverWith) / float64(coverTotal)
+	}
+	topics, _ := h.repos.Topics.Count(siteID)
+
 	c.JSON(http.StatusOK, gin.H{
 		"sites":                      sites,
 		"keywords":                   kwCounts,
@@ -66,6 +76,16 @@ func (h *Handler) DashboardOverview(c *gin.Context) {
 		"articles_today":             len(times),
 		"bot_hits_today":             botTotal,
 		"bot_hits_by_category_today": botToday,
+		"uv_today":                   uvToday,
+		"ip_hits_today":              ipHitsToday,
+		"ip_goal":                    3500,
+		"push_success_rate":          pushRate,
+		"push_success_count":         pushOK,
+		"push_total":                 pushTotal,
+		"cover_with":                 coverWith,
+		"cover_total":                coverTotal,
+		"cover_rate":                 coverRate,
+		"topics":                     topics,
 	})
 }
 

@@ -13,6 +13,8 @@ import (
 
 	"github.com/woo/ai-seo-system/internal/model"
 	"github.com/woo/ai-seo-system/internal/repository"
+	"github.com/woo/ai-seo-system/internal/service/kwclean"
+	"github.com/woo/ai-seo-system/internal/service/scheduler"
 )
 
 func normalizeIntent(s string) string {
@@ -100,11 +102,15 @@ func (h *Handler) ImportKeywords(c *gin.Context) {
 		siteID                uint
 		defIntent, defCluster string
 		reader                io.Reader
+		autoCluster           = true
 	)
 	if strings.HasPrefix(c.ContentType(), "multipart/") {
 		n, _ := strconv.ParseUint(c.PostForm("site_id"), 10, 64)
 		siteID = uint(n)
 		defIntent, defCluster = c.PostForm("intent"), c.PostForm("cluster_group")
+		if v := c.PostForm("auto_cluster"); v == "0" || strings.EqualFold(v, "false") {
+			autoCluster = false
+		}
 		fh, err := c.FormFile("file")
 		if err != nil {
 			fail(c, http.StatusBadRequest, "file is required")
@@ -127,6 +133,7 @@ func (h *Handler) ImportKeywords(c *gin.Context) {
 			Text         string `json:"text"`
 			Intent       string `json:"intent"`
 			ClusterGroup string `json:"cluster_group"`
+			AutoCluster  *bool  `json:"auto_cluster"`
 		}
 		if err := c.ShouldBindJSON(&in); err != nil {
 			fail(c, http.StatusBadRequest, "invalid request body")
@@ -134,12 +141,17 @@ func (h *Handler) ImportKeywords(c *gin.Context) {
 		}
 		siteID, defIntent, defCluster = in.SiteID, in.Intent, in.ClusterGroup
 		reader = strings.NewReader(in.Text)
+		if in.AutoCluster != nil {
+			autoCluster = *in.AutoCluster
+		}
 	}
-	if _, ok := h.requireSite(c, siteID); !ok {
+	site, ok := h.requireSite(c, siteID)
+	if !ok {
 		return
 	}
 
-	items, lines, err := ParseKeywordCSV(reader, siteID, defIntent, defCluster)
+	blacklist := kwclean.ParseBlacklist(h.repos.Settings.GetOr(scheduler.KeyKeywordBlacklist, ""))
+	items, lines, blocked, err := ParseKeywordCSV(reader, siteID, defIntent, defCluster, autoCluster, blacklist)
 	if err != nil {
 		fail(c, http.StatusBadRequest, "cannot parse input: "+err.Error())
 		return
@@ -149,17 +161,30 @@ func (h *Handler) ImportKeywords(c *gin.Context) {
 		serverError(c, err)
 		return
 	}
+	// Seed topic hubs for newly imported clusters (best-effort).
+	seen := map[string]string{}
+	for _, k := range items {
+		if k.ClusterGroup == "" {
+			continue
+		}
+		seen[k.ClusterGroup] = k.Vertical
+	}
+	for cluster, vertical := range seen {
+		_ = h.svc.EnsureTopic(c.Request.Context(), site, cluster, vertical)
+	}
 	c.JSON(http.StatusOK, gin.H{
-		"total_lines": lines, "parsed": len(items), "inserted": inserted, "skipped": int64(len(items)) - inserted,
+		"total_lines": lines, "parsed": len(items), "inserted": inserted,
+		"skipped": int64(len(items)) - inserted, "blocked": blocked,
 	})
 }
 
 // ParseKeywordCSV parses keyword lists (CSV with optional header, or plain
-// text with one keyword per line) and de-duplicates within the input.
-func ParseKeywordCSV(r io.Reader, siteID uint, defIntent, defCluster string) ([]model.Keyword, int, error) {
+// text with one keyword per line), de-duplicates, optionally auto-clusters,
+// and drops blacklisted terms. The blocked count is returned separately.
+func ParseKeywordCSV(r io.Reader, siteID uint, defIntent, defCluster string, autoCluster bool, blacklist []string) ([]model.Keyword, int, int, error) {
 	raw, err := io.ReadAll(r)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	text := strings.TrimPrefix(string(raw), "\ufeff")
 	cr := csv.NewReader(strings.NewReader(text))
@@ -169,25 +194,29 @@ func ParseKeywordCSV(r io.Reader, siteID uint, defIntent, defCluster string) ([]
 
 	var out []model.Keyword
 	seen := map[string]bool{}
-	lines := 0
+	lines, blocked := 0, 0
 	for {
 		rec, err := cr.Read()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return nil, lines, err
+			return nil, lines, blocked, err
 		}
 		lines++
 		if len(rec) == 0 {
 			continue
 		}
-		kw := cleanKeyword(rec[0])
+		kw := kwclean.NormalizeKeyword(cleanKeyword(rec[0]))
 		if kw == "" {
 			continue
 		}
 		if lines == 1 && strings.EqualFold(kw, "keyword") {
 			continue // header row
+		}
+		if kwclean.Blocked(kw, blacklist) {
+			blocked++
+			continue
 		}
 		key := strings.ToLower(kw)
 		if seen[key] {
@@ -207,9 +236,10 @@ func ParseKeywordCSV(r io.Reader, siteID uint, defIntent, defCluster string) ([]
 				k.Priority = n
 			}
 		}
+		k.ClusterGroup, k.Vertical = kwclean.Enrich(kw, k.ClusterGroup, k.Vertical, autoCluster)
 		out = append(out, k)
 	}
-	return out, lines, nil
+	return out, lines, blocked, nil
 }
 
 // ExpandKeywords asks the LLM to fission a seed keyword into long-tail keywords.

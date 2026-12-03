@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Bot, CalendarCheck, FileClock, FileText, Globe, KeyRound, Play, Search, Sparkles } from 'lucide-react'
+import { Bot, CalendarCheck, FileClock, FileText, Globe, Image as ImageIcon, KeyRound, Play, Search, Sparkles, Target, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
@@ -108,6 +108,30 @@ export default function Dashboard() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat
+          label="Human UV today"
+          value={o?.uv_today ?? '-'}
+          icon={Users}
+          hint={`${o?.ip_hits_today ?? 0} page hits · goal ${o?.ip_goal ?? 3500} IP/day`}
+        />
+        <Stat
+          label="IP goal progress"
+          value={`${Math.min(100, Math.round(((o?.uv_today ?? 0) / (o?.ip_goal || 3500)) * 100))}%`}
+          icon={Target}
+          hint={`${o?.uv_today ?? 0} / ${o?.ip_goal ?? 3500} estimated UV`}
+        />
+        <Stat
+          label="Push success rate"
+          value={o?.push_total ? `${Math.round((o.push_success_rate ?? 0) * 100)}%` : '-'}
+          icon={Search}
+          hint={`${o?.push_success_count ?? 0}/${o?.push_total ?? 0} (IndexNow/Google/Baidu)`}
+        />
+        <Stat
+          label="Original cover coverage"
+          value={o?.cover_total ? `${Math.round((o.cover_rate ?? 0) * 100)}%` : '-'}
+          icon={ImageIcon}
+          hint={`${o?.cover_with ?? 0}/${o?.cover_total ?? 0} published · ${o?.topics ?? 0} topics`}
+        />
         <Stat label="Sites" value={o?.sites ?? '-'} icon={Globe} />
         <Stat label="Published articles" value={o?.articles_published ?? '-'} icon={FileText} hint={`${o?.articles_today ?? 0} today`} />
         <Stat label="Drafts waiting" value={o?.articles_draft ?? '-'} icon={FileClock} />

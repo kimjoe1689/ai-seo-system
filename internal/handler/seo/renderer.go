@@ -15,7 +15,7 @@ import (
 )
 
 // Every theme directory must provide base.html and these page templates.
-var pageNames = []string{"index", "category", "tag", "article", "notfound"}
+var pageNames = []string{"index", "category", "tag", "topic", "article", "notfound"}
 
 const sharedDir = "_shared"
 

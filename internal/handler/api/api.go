@@ -52,6 +52,9 @@ func (h *Handler) Register(r *gin.Engine) {
 	auth.GET("/themes", h.Themes)
 	auth.GET("/prompt-profiles", h.PromptProfiles)
 
+	auth.GET("/blueprints", h.ListBlueprints)
+	auth.POST("/blueprints/apply", h.ApplyBlueprint)
+
 	auth.GET("/sites", h.ListSites)
 	auth.POST("/sites", h.CreateSite)
 	auth.GET("/sites/:id", h.GetSite)

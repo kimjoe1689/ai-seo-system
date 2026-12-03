@@ -29,6 +29,7 @@ export interface Site {
   webhook_url: string
   has_webhook_secret: boolean
   webhook_secret_masked: string
+  image_style: string
   created_at: string
   updated_at: string
 }
@@ -177,6 +178,16 @@ export interface Overview {
   articles_today: number
   bot_hits_today: number
   bot_hits_by_category_today: Record<BotCategory, number>
+  uv_today?: number
+  ip_hits_today?: number
+  ip_goal?: number
+  push_success_rate?: number
+  push_success_count?: number
+  push_total?: number
+  cover_with?: number
+  cover_total?: number
+  cover_rate?: number
+  topics?: number
 }
 
 /** search = traditional engines, ai = LLM / answer-engine crawlers, other = SEO tools etc. */
@@ -219,5 +230,12 @@ export interface Settings {
     api_key_masked: string
   }
   push: { google_configured: boolean; google_client_email: string }
-  content: { cover_image_template: string }
+  content: { cover_image_template: string; keyword_blacklist?: string }
+  image?: {
+    base_url: string
+    model: string
+    api_key_set: boolean
+    api_key_masked: string
+    styles: string[]
+  }
 }

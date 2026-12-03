@@ -12,9 +12,12 @@ func TestParseKeywordCSV(t *testing.T) {
 		"Best CRM Software\n" + // duplicate (case-insensitive)
 		"\n" +
 		"\"crm, for small teams\",informational,CRM,\n"
-	items, _, err := ParseKeywordCSV(strings.NewReader(in), 7, "informational", "default")
+	items, _, blocked, err := ParseKeywordCSV(strings.NewReader(in), 7, "informational", "default", true, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if blocked != 0 {
+		t.Fatalf("blocked = %d", blocked)
 	}
 	if len(items) != 3 {
 		t.Fatalf("expected 3 keywords, got %d: %+v", len(items), items)

@@ -53,6 +53,13 @@ docker compose up -d --build        # app + postgres + redis
 
 前台 URL:`/`、`/category/<name>`、`/tag/<name>`(`noindex,follow`)、`/post/<slug>`、`/sitemap.xml`、`/robots.txt`、`/<indexnow-key>.txt`。
 
+## 流量放大能力(本轮)
+
+- **原创封面图**:文章/专题缺封面时自动用纯 Go 渲染 1200×630 图(6 套风格),可选 OpenAI 兼容生图 API,失败回退本地渲染;静态路径 `/assets/covers/...`
+- **词库清洗与专题页**:导入时自动聚类 `cluster_group`、垂类打标、敏感词黑名单;每个词簇生成 `/topic/:slug` 聚合页并进入 sitemap / llms.txt
+- **建站技能包**:后台 Blueprints 页一键套用 `cn-video-hub` / `cn-comic-hub` / `cn-drama-fast` / `global-drama-pro`
+- **仪表盘**:真人 UV/IP 估算、推送成功率、原创图覆盖率(对照 3500 IP/天目标)
+
 ## 内容流水线
 
 关键词(导入 CSV/文本,或 LLM 扩展长尾)→ 状态 `pending` → `generating` → `drafted` → `published`(失败为 `failed`,可重试)。

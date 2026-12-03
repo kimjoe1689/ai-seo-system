@@ -31,6 +31,7 @@ type Config struct {
 
 	TemplatesDir   string
 	AdminDistDir   string
+	DataDir        string // uploads, local SQLite sibling; default "data"
 	DefaultTheme   string
 	TemplateReload bool // re-parse templates on every request (dev)
 
@@ -67,6 +68,7 @@ func Load() *Config {
 
 		TemplatesDir: env("TEMPLATES_DIR", "templates"),
 		AdminDistDir: env("ADMIN_DIST_DIR", "web/dist"),
+		DataDir:      env("DATA_DIR", "data"),
 		DefaultTheme: env("DEFAULT_THEME", "default"),
 
 		PublicScheme:   strings.ToLower(env("PUBLIC_SCHEME", "auto")),

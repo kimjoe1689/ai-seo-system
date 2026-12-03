@@ -17,6 +17,7 @@ import (
 	"github.com/woo/ai-seo-system/internal/config"
 	"github.com/woo/ai-seo-system/internal/model"
 	"github.com/woo/ai-seo-system/internal/repository"
+	"github.com/woo/ai-seo-system/internal/service/imagegen"
 	"github.com/woo/ai-seo-system/internal/service/llm"
 	"github.com/woo/ai-seo-system/internal/service/seo_push"
 )
@@ -30,9 +31,14 @@ const (
 	TypeTick     = "scheduler:tick"
 )
 
-// Setting key: optional cover image URL template, e.g.
-// https://picsum.photos/seed/{slug}/1200/630  ({slug} and {keyword} supported).
-const KeyCoverTemplate = "content.cover_image_template"
+// Setting keys for covers / keyword hygiene / optional AI image API.
+const (
+	KeyCoverTemplate    = "content.cover_image_template" // legacy URL template ({slug}/{keyword})
+	KeyImageAIBaseURL   = "image.base_url"
+	KeyImageAIAPIKey    = "image.api_key"
+	KeyImageAIModel     = "image.model"
+	KeyKeywordBlacklist = "content.keyword_blacklist"
+)
 
 type GeneratePayload struct {
 	KeywordID   uint `json:"keyword_id"`
@@ -227,7 +233,7 @@ func (s *Service) HandleGenerate(ctx context.Context, p GeneratePayload) error {
 		MetaDescription: out.MetaDescription,
 		ContentHTML:     out.HTML,
 		ContentMarkdown: out.Markdown,
-		CoverImageURL:   s.coverURL(kw.Keyword, slug),
+		CoverImageURL:   "",
 		FAQJSON:         out.FAQs,
 		Status:          model.ArticleDraft,
 		Category:        kw.ClusterGroup,
@@ -238,8 +244,15 @@ func (s *Service) HandleGenerate(ctx context.Context, p GeneratePayload) error {
 	if err := s.Repos.Articles.CreateUniqueSlug(art); err != nil {
 		return fail(err)
 	}
+	if cover := s.ensureCover(ctx, site, art); cover != "" {
+		_ = s.Repos.DB.Model(art).Update("cover_image_url", cover).Error
+		art.CoverImageURL = cover
+	}
 	if err := s.Repos.Keywords.SetStatus(kw.ID, model.KeywordDrafted, ""); err != nil {
 		return err
+	}
+	if kw.ClusterGroup != "" {
+		_ = s.EnsureTopic(ctx, site, kw.ClusterGroup, kw.Vertical)
 	}
 	log.Printf("[generate] keyword #%d %q -> article #%d (%d internal links)", kw.ID, kw.Keyword, art.ID, out.InternalLinks)
 
@@ -255,6 +268,85 @@ func (s *Service) coverURL(keyword, slug string) string {
 		return ""
 	}
 	return strings.NewReplacer("{slug}", slug, "{keyword}", urlEscape(keyword)).Replace(tpl)
+}
+
+// ensureCover returns an existing template URL, or generates/saves an original cover.
+func (s *Service) ensureCover(ctx context.Context, site *model.Site, art *model.Article) string {
+	if art.CoverImageURL != "" {
+		return art.CoverImageURL
+	}
+	if u := s.coverURL(art.Title, art.Slug); u != "" {
+		return u
+	}
+	style := imagegen.ResolveStyle(site.ImageStyle, site.ThemeName)
+	ai := imagegen.AIConfig{
+		BaseURL: s.Repos.Settings.GetOr(KeyImageAIBaseURL, ""),
+		APIKey:  s.Repos.Settings.GetOr(KeyImageAIAPIKey, ""),
+		Model:   s.Repos.Settings.GetOr(KeyImageAIModel, ""),
+	}
+	res, err := imagegen.Generate(ctx, imagegen.Request{
+		Title: art.Title, SiteName: site.Name, Category: art.Category, Style: style,
+	}, ai)
+	if err != nil || res == nil {
+		log.Printf("[imagegen] article #%d: %v", art.ID, err)
+		return ""
+	}
+	url, err := imagegen.SaveCover(s.Cfg.DataDir, site.ID, art.Slug, res.FileHash, res.PNG)
+	if err != nil {
+		log.Printf("[imagegen] save article #%d: %v", art.ID, err)
+		return ""
+	}
+	return url
+}
+
+// EnsureTopic creates or refreshes a topic hub for a cluster group.
+func (s *Service) EnsureTopic(ctx context.Context, site *model.Site, cluster, vertical string) error {
+	cluster = strings.TrimSpace(cluster)
+	if cluster == "" || site == nil {
+		return nil
+	}
+	year := time.Now().Year()
+	slug := llm.Slugify(cluster)
+	if slug == "" {
+		slug = fmt.Sprintf("topic-%d", time.Now().UnixNano())
+	}
+	title := fmt.Sprintf("%s 专题合集 %d", cluster, year)
+	if site.Market() == model.MarketGlobal {
+		title = fmt.Sprintf("%s Hub %d — Guides & Reviews", cluster, year)
+	}
+	intro := fmt.Sprintf("%s 相关内容聚合页，汇总最新评测、看点与入口指南，持续更新。", cluster)
+	if site.Market() == model.MarketGlobal {
+		intro = fmt.Sprintf("Curated guides, reviews and watch tips for %s. Updated regularly.", cluster)
+	}
+	t := &model.Topic{
+		SiteID: site.ID, Slug: slug, Title: title, ClusterGroup: cluster, Vertical: vertical,
+		MetaDescription: truncateRunes(intro, 150), Intro: intro,
+	}
+	if err := s.Repos.Topics.Upsert(t); err != nil {
+		return err
+	}
+	if t.CoverImageURL == "" {
+		style := imagegen.ResolveStyle(site.ImageStyle, site.ThemeName)
+		res, err := imagegen.Generate(ctx, imagegen.Request{
+			Title: title, SiteName: site.Name, Category: cluster, Style: style,
+		}, imagegen.AIConfig{})
+		if err == nil && res != nil {
+			if url, err := imagegen.SaveCover(s.Cfg.DataDir, site.ID, "topic-"+slug, res.FileHash, res.PNG); err == nil {
+				t.CoverImageURL = url
+				_ = s.Repos.Topics.Upsert(t)
+			}
+		}
+	}
+	s.InvalidateSite(site.ID)
+	return nil
+}
+
+func truncateRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
 }
 
 // HandlePush notifies the search engines about a published article.
@@ -294,6 +386,15 @@ func (s *Service) Publish(ctx context.Context, articleID uint) error {
 	}
 	if art.Status == model.ArticlePublished {
 		return nil
+	}
+	if site, serr := s.Repos.Sites.Get(art.SiteID); serr == nil {
+		if cover := s.ensureCover(ctx, site, art); cover != "" && art.CoverImageURL == "" {
+			_ = s.Repos.DB.Model(art).Update("cover_image_url", cover).Error
+			art.CoverImageURL = cover
+		}
+		if art.Category != "" {
+			_ = s.EnsureTopic(ctx, site, art.Category, "")
+		}
 	}
 	now := time.Now()
 	// Conditional update: concurrent publishers (tick vs. API vs. another
@@ -570,6 +671,11 @@ func (s *Service) maybePrune(now time.Time) {
 	cutoff := now.AddDate(0, 0, -90).Format("2006-01-02")
 	if err := s.Repos.BotLogs.PruneBefore(cutoff); err != nil {
 		log.Printf("[tick] prune bot logs: %v", err)
+	}
+	if s.Repos.VisitLogs != nil {
+		if err := s.Repos.VisitLogs.PruneBefore(cutoff); err != nil {
+			log.Printf("[tick] prune visit logs: %v", err)
+		}
 	}
 	if s.Repos.WebhookLogs != nil {
 		if err := s.Repos.WebhookLogs.PruneBefore(now.AddDate(0, 0, -14)); err != nil {

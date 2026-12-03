@@ -120,6 +120,117 @@ func (r *PushLogRepo) List(siteID, articleID uint, limit int) ([]model.PushLog, 
 	return out, err
 }
 
+// SuccessRate returns push success ratio since cutoff (0..1) and totals.
+func (r *PushLogRepo) SuccessRate(siteID uint, since time.Time) (rate float64, ok, total int64) {
+	q := r.db.Model(&model.PushLog{}).Where("created_at >= ? AND engine <> ?", since, "webhook")
+	if siteID > 0 {
+		q = q.Where("site_id = ?", siteID)
+	}
+	_ = q.Count(&total).Error
+	if total == 0 {
+		return 0, 0, 0
+	}
+	_ = q.Where("success = ?", true).Count(&ok).Error
+	return float64(ok) / float64(total), ok, total
+}
+
+// ---------- VisitLog ----------
+
+type VisitLogRepo struct{ db *gorm.DB }
+
+// Touch upserts a unique visitor for site/day/ip and increments hits.
+func (r *VisitLogRepo) Touch(siteID uint, day, ipHash string) error {
+	now := time.Now()
+	return r.db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "site_id"}, {Name: "day"}, {Name: "ip_hash"}},
+		DoUpdates: clause.Assignments(map[string]any{"hits": gorm.Expr("hits + 1"), "updated_at": now}),
+	}).Create(&model.VisitLog{SiteID: siteID, Day: day, IPHash: ipHash, Hits: 1, CreatedAt: now, UpdatedAt: now}).Error
+}
+
+func (r *VisitLogRepo) CountUV(siteID uint, day string) (int64, error) {
+	var n int64
+	q := r.db.Model(&model.VisitLog{}).Where("day = ?", day)
+	if siteID > 0 {
+		q = q.Where("site_id = ?", siteID)
+	}
+	err := q.Count(&n).Error
+	return n, err
+}
+
+func (r *VisitLogRepo) SumHits(siteID uint, day string) (int64, error) {
+	var n int64
+	q := r.db.Model(&model.VisitLog{}).Select("COALESCE(SUM(hits),0)").Where("day = ?", day)
+	if siteID > 0 {
+		q = q.Where("site_id = ?", siteID)
+	}
+	err := q.Scan(&n).Error
+	return n, err
+}
+
+func (r *VisitLogRepo) PruneBefore(day string) error {
+	return r.db.Where("day < ?", day).Delete(&model.VisitLog{}).Error
+}
+
+// ---------- Topic ----------
+
+type TopicRepo struct{ db *gorm.DB }
+
+func (r *TopicRepo) List(siteID uint) ([]model.Topic, error) {
+	var out []model.Topic
+	q := r.db.Order("id DESC")
+	if siteID > 0 {
+		q = q.Where("site_id = ?", siteID)
+	}
+	err := q.Find(&out).Error
+	return out, err
+}
+
+func (r *TopicRepo) GetBySlug(siteID uint, slug string) (*model.Topic, error) {
+	var t model.Topic
+	if err := r.db.Where("site_id = ? AND slug = ?", siteID, slug).First(&t).Error; err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+func (r *TopicRepo) GetByCluster(siteID uint, cluster string) (*model.Topic, error) {
+	var t model.Topic
+	if err := r.db.Where("site_id = ? AND cluster_group = ?", siteID, cluster).First(&t).Error; err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+func (r *TopicRepo) Upsert(t *model.Topic) error {
+	var existing model.Topic
+	err := r.db.Where("site_id = ? AND cluster_group = ?", t.SiteID, t.ClusterGroup).First(&existing).Error
+	if err == nil {
+		existing.Title = t.Title
+		existing.MetaDescription = t.MetaDescription
+		existing.Intro = t.Intro
+		existing.Vertical = t.Vertical
+		if t.CoverImageURL != "" {
+			existing.CoverImageURL = t.CoverImageURL
+		}
+		if t.Slug != "" {
+			existing.Slug = t.Slug
+		}
+		*t = existing
+		return r.db.Save(&existing).Error
+	}
+	return r.db.Create(t).Error
+}
+
+func (r *TopicRepo) Count(siteID uint) (int64, error) {
+	var n int64
+	q := r.db.Model(&model.Topic{})
+	if siteID > 0 {
+		q = q.Where("site_id = ?", siteID)
+	}
+	err := q.Count(&n).Error
+	return n, err
+}
+
 // ---------- WebhookLog ----------
 
 type WebhookLogRepo struct{ db *gorm.DB }

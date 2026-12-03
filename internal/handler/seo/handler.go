@@ -50,6 +50,7 @@ func (h *Handler) Register(r *gin.Engine) {
 	r.Match(read, "/category/:name", h.Category)
 	r.Match(read, "/tag/:name", h.Tag)
 	r.Match(read, "/post/:slug", h.Article)
+	r.Match(read, "/topic/:slug", h.Topic)
 	r.Match(read, "/sitemap.xml", h.Sitemap)
 	r.Match(read, "/sitemap-:n.xml", h.SitemapPage)
 	r.Match(read, "/robots.txt", h.Robots)
@@ -81,8 +82,11 @@ type ArticleView struct {
 	URL         string
 	Description string
 	Cover       string
+	CoverAlt    string
 	Category    string
 	CategoryURL string
+	TopicURL    string
+	TopicTitle  string
 	Tags        []TagLink
 	PublishedAt time.Time
 	UpdatedAt   time.Time
@@ -243,11 +247,18 @@ func (h *Handler) toView(base string, a model.Article, withBody bool) ArticleVie
 		URL:         model.ArticlePath(a.Slug),
 		Description: a.MetaDescription,
 		Cover:       a.CoverImageURL,
+		CoverAlt:    a.Title,
 		Category:    a.Category,
 		UpdatedAt:   a.UpdatedAt,
 	}
 	if a.Category != "" {
 		v.CategoryURL = categoryURL(a.Category)
+		v.CoverAlt = a.Category + " - " + a.Title
+		if t, err := h.repos.Topics.GetByCluster(a.SiteID, a.Category); err == nil {
+			v.TopicURL = model.TopicPath(t.Slug)
+			v.TopicTitle = t.Title
+			v.CategoryURL = v.TopicURL
+		}
 	}
 	if a.PublishedAt != nil {
 		v.PublishedAt = *a.PublishedAt
@@ -508,6 +519,35 @@ func (h *Handler) Tag(c *gin.Context) {
 	h.render(c, site, "tag", p, http.StatusOK)
 }
 
+func (h *Handler) Topic(c *gin.Context) {
+	site := middleware.GetSite(c)
+	slug := c.Param("slug")
+	topic, err := h.repos.Topics.GetBySlug(site.ID, slug)
+	if err != nil {
+		h.NotFound(c)
+		return
+	}
+	list, err := h.repos.Articles.ListPublishedByCategory(site.ID, topic.ClusterGroup, 100)
+	if err != nil {
+		h.serverError(c, err)
+		return
+	}
+	p := h.newPage(c, site)
+	p.H1 = topic.Title
+	p.Title = topic.Title + " | " + site.Name
+	p.Description = topic.MetaDescription
+	if p.Description == "" {
+		p.Description = topic.Intro
+	}
+	p.Canonical = p.BaseURL + model.TopicPath(topic.Slug)
+	p.OGImage = topic.CoverImageURL
+	p.Articles = h.views(p.BaseURL, list)
+	p.Total = int64(len(list))
+	p.Breadcrumbs = []Crumb{{translate(site.Language, "home"), "/"}, {topic.Title, model.TopicPath(topic.Slug)}}
+	h.sidebar(site, p)
+	h.render(c, site, "topic", p, http.StatusOK)
+}
+
 func (h *Handler) Article(c *gin.Context) {
 	site := middleware.GetSite(c)
 	// Ad landings (?fbclid=, ?utm_source=, ...) get CTA links carrying those
@@ -553,7 +593,15 @@ func (h *Handler) articlePage(c *gin.Context, site *model.Site, art *model.Artic
 
 	p.Breadcrumbs = []Crumb{{translate(site.Language, "home"), "/"}}
 	if art.Category != "" {
-		p.Breadcrumbs = append(p.Breadcrumbs, Crumb{art.Category, categoryURL(art.Category)})
+		crumbURL := categoryURL(art.Category)
+		crumbName := art.Category
+		if v.TopicURL != "" {
+			crumbURL = v.TopicURL
+			if v.TopicTitle != "" {
+				crumbName = v.TopicTitle
+			}
+		}
+		p.Breadcrumbs = append(p.Breadcrumbs, Crumb{crumbName, crumbURL})
 	}
 	p.Breadcrumbs = append(p.Breadcrumbs, Crumb{art.Title, v.URL})
 
@@ -779,7 +827,8 @@ func (h *Handler) Sitemap(c *gin.Context) {
 
 	base := h.baseURL(c, site)
 	cats, _ := h.repos.Articles.Categories(site.ID)
-	staticCount := 1 + len(cats) // home + categories
+	topics, _ := h.repos.Topics.List(site.ID)
+	staticCount := 1 + len(cats) + len(topics) // home + categories + topics
 	articleCount, err := h.repos.Articles.CountPublished(site.ID)
 	if err != nil {
 		h.serverError(c, err)
@@ -789,7 +838,7 @@ func (h *Handler) Sitemap(c *gin.Context) {
 
 	var body []byte
 	if total <= int64(maxSitemap) {
-		body, err = h.buildURLSet(site.ID, base, cats, 0, maxSitemap-staticCount, true)
+		body, err = h.buildURLSet(site.ID, base, cats, topics, 0, maxSitemap-staticCount, true)
 	} else {
 		body, err = h.buildSitemapIndex(base, staticCount, int(articleCount))
 	}
@@ -818,7 +867,8 @@ func (h *Handler) SitemapPage(c *gin.Context) {
 
 	base := h.baseURL(c, site)
 	cats, _ := h.repos.Articles.Categories(site.ID)
-	staticCount := 1 + len(cats)
+	topics, _ := h.repos.Topics.List(site.ID)
+	staticCount := 1 + len(cats) + len(topics)
 	articleCount, err := h.repos.Articles.CountPublished(site.ID)
 	if err != nil {
 		h.serverError(c, err)
@@ -847,7 +897,7 @@ func (h *Handler) SitemapPage(c *gin.Context) {
 		offset = firstArticleCap + (n-2)*maxSitemap
 		limit = maxSitemap
 	}
-	body, err := h.buildURLSet(site.ID, base, cats, offset, limit, withStatic)
+	body, err := h.buildURLSet(site.ID, base, cats, topics, offset, limit, withStatic)
 	if err != nil {
 		h.serverError(c, err)
 		return
@@ -887,12 +937,15 @@ func (h *Handler) buildSitemapIndex(base string, staticCount, articleCount int) 
 	return buf.Bytes(), nil
 }
 
-func (h *Handler) buildURLSet(siteID uint, base string, cats []repository.NameCount, articleOffset, articleLimit int, withStatic bool) ([]byte, error) {
+func (h *Handler) buildURLSet(siteID uint, base string, cats []repository.NameCount, topics []model.Topic, articleOffset, articleLimit int, withStatic bool) ([]byte, error) {
 	set := urlSet{Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9"}
 	if withStatic {
 		set.URLs = append(set.URLs, urlEntry{Loc: base + "/"})
 		for _, cat := range cats {
 			set.URLs = append(set.URLs, urlEntry{Loc: base + categoryURL(cat.Name)})
+		}
+		for _, t := range topics {
+			set.URLs = append(set.URLs, urlEntry{Loc: base + model.TopicPath(t.Slug), LastMod: t.UpdatedAt.Format(time.RFC3339)})
 		}
 	}
 	if articleLimit > 0 {

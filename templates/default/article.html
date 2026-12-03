@@ -17,7 +17,8 @@
     {{if .Article.Category}}<a href="{{.Article.CategoryURL}}" class="text-indigo-600 hover:underline">{{.Article.Category}}</a>{{end}}
   </div>
 
-  {{if .Article.Cover}}<img src="{{.Article.Cover}}" alt="{{.Article.Title}}" width="1200" height="630" loading="eager" class="mt-6 w-full rounded-lg">{{end}}
+  {{if .Article.Cover}}<img src="{{.Article.Cover}}" alt="{{.Article.CoverAlt}}" width="1200" height="630" loading="lazy" class="mt-6 w-full rounded-lg">{{end}}
+  {{if .Article.TopicURL}}<p class="mt-4 text-sm"><a href="{{.Article.TopicURL}}" class="text-indigo-600 hover:underline">{{.Article.TopicTitle}}</a></p>{{end}}
 
   <div class="mt-8" itemprop="articleBody">
     <div class="prose prose-slate lg:prose-lg max-w-none prose-a:text-indigo-600">{{.Article.ContentBefore}}</div>

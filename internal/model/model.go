@@ -62,6 +62,10 @@ type Site struct {
 	// Never serialised in plaintext; API returns has_webhook_secret / webhook_secret_masked.
 	WebhookSecret string `gorm:"column:webhook_secret;size:255" json:"-"`
 
+	// ImageStyle selects the procedural cover preset (see imagegen.Styles).
+	// Empty means derive from ThemeName.
+	ImageStyle string `gorm:"size:32" json:"image_style"`
+
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -111,12 +115,32 @@ type Keyword struct {
 	Keyword      string    `gorm:"size:255;not null;uniqueIndex:uniq_site_keyword" json:"keyword"`
 	Intent       string    `gorm:"size:32;not null;default:informational" json:"intent"`
 	ClusterGroup string    `gorm:"size:128;index" json:"cluster_group"`
+	Vertical     string    `gorm:"size:32;index" json:"vertical"` // video | drama | comic | news | ""
 	Status       string    `gorm:"size:16;not null;default:pending;index:idx_kw_site_status" json:"status"`
 	Priority     int       `gorm:"not null;default:0" json:"priority"`
 	ErrorMsg     string    `gorm:"size:1024" json:"error_msg"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 }
+
+// ---------- Topic hub ----------
+
+// Topic is a cluster landing page that aggregates articles sharing a cluster_group.
+type Topic struct {
+	ID              uint      `gorm:"primaryKey" json:"id"`
+	SiteID          uint      `gorm:"not null;uniqueIndex:uniq_site_topic_slug;index" json:"site_id"`
+	Slug            string    `gorm:"size:255;not null;uniqueIndex:uniq_site_topic_slug" json:"slug"`
+	Title           string    `gorm:"size:512;not null" json:"title"`
+	ClusterGroup    string    `gorm:"size:128;not null;index" json:"cluster_group"`
+	Vertical        string    `gorm:"size:32" json:"vertical"`
+	MetaDescription string    `gorm:"size:512" json:"meta_description"`
+	Intro           string    `gorm:"type:text" json:"intro"`
+	CoverImageURL   string    `gorm:"size:1024" json:"cover_image_url"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+func TopicPath(slug string) string { return "/topic/" + slug }
 
 // ---------- Article ----------
 
@@ -335,9 +359,21 @@ type Setting struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// VisitLog records non-bot page views for UV/IP estimates on the dashboard.
+// uniq_visit enforces one row per site/day/IP hash.
+type VisitLog struct {
+	ID        uint      `gorm:"primaryKey" json:"id"`
+	SiteID    uint      `gorm:"not null;uniqueIndex:uniq_visit;index:idx_visit_site_day" json:"site_id"`
+	Day       string    `gorm:"size:10;not null;uniqueIndex:uniq_visit;index:idx_visit_site_day" json:"day"`
+	IPHash    string    `gorm:"size:64;not null;uniqueIndex:uniq_visit" json:"ip_hash"`
+	Hits      int64     `gorm:"not null;default:1" json:"hits"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 // AutoMigrate creates / updates every table.
 func AutoMigrate(db *gorm.DB) error {
-	return db.AutoMigrate(&Site{}, &Keyword{}, &Article{}, &BotLog{}, &PushLog{}, &WebhookLog{}, &User{}, &Setting{})
+	return db.AutoMigrate(&Site{}, &Keyword{}, &Article{}, &Topic{}, &BotLog{}, &VisitLog{}, &PushLog{}, &WebhookLog{}, &User{}, &Setting{})
 }
 
 // ArticlePath is the public URL path of an article (shared by templates, sitemap and internal links).

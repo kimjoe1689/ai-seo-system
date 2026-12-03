@@ -32,7 +32,14 @@ type settingsPayload struct {
 	} `json:"push"`
 	Content struct {
 		CoverImageTemplate string `json:"cover_image_template"`
+		KeywordBlacklist   string `json:"keyword_blacklist"`
 	} `json:"content"`
+	Image struct {
+		BaseURL     string `json:"base_url"`
+		APIKey      string `json:"api_key,omitempty"`
+		ClearAPIKey bool   `json:"clear_api_key,omitempty"`
+		Model       string `json:"model"`
+	} `json:"image"`
 }
 
 func maskKey(k string) string {
@@ -76,6 +83,14 @@ func (h *Handler) GetSettings(c *gin.Context) {
 		},
 		"content": gin.H{
 			"cover_image_template": h.repos.Settings.GetOr(scheduler.KeyCoverTemplate, ""),
+			"keyword_blacklist":    h.repos.Settings.GetOr(scheduler.KeyKeywordBlacklist, ""),
+		},
+		"image": gin.H{
+			"base_url":       h.repos.Settings.GetOr(scheduler.KeyImageAIBaseURL, ""),
+			"model":          h.repos.Settings.GetOr(scheduler.KeyImageAIModel, ""),
+			"api_key_set":    h.repos.Settings.GetOr(scheduler.KeyImageAIAPIKey, "") != "",
+			"api_key_masked": maskKey(h.repos.Settings.GetOr(scheduler.KeyImageAIAPIKey, "")),
+			"styles":         []string{"dark_stream", "neon", "minimal", "comic", "tech", "warm"},
 		},
 	})
 }
@@ -125,6 +140,15 @@ func (h *Handler) UpdateSettings(c *gin.Context) {
 		kv[seo_push.KeyGoogleServiceAccount] = g
 	}
 	kv[scheduler.KeyCoverTemplate] = strings.TrimSpace(in.Content.CoverImageTemplate)
+	kv[scheduler.KeyKeywordBlacklist] = strings.TrimSpace(in.Content.KeywordBlacklist)
+	kv[scheduler.KeyImageAIBaseURL] = strings.TrimSpace(in.Image.BaseURL)
+	kv[scheduler.KeyImageAIModel] = strings.TrimSpace(in.Image.Model)
+	storedImageKey := h.repos.Settings.GetOr(scheduler.KeyImageAIAPIKey, "")
+	if in.Image.ClearAPIKey {
+		kv[scheduler.KeyImageAIAPIKey] = ""
+	} else if k := strings.TrimSpace(in.Image.APIKey); k != "" && !isMaskedSecret(k, storedImageKey) {
+		kv[scheduler.KeyImageAIAPIKey] = k
+	}
 
 	if err := h.repos.Settings.SetMany(kv); err != nil {
 		serverError(c, err)

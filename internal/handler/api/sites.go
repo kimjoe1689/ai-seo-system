@@ -50,6 +50,7 @@ type siteInput struct {
 	WebhookSecret      string `json:"webhook_secret"`
 	ClearWebhookSecret bool   `json:"clear_webhook_secret"`
 	AutoSocial         *bool  `json:"auto_social"`
+	ImageStyle         string `json:"image_style"`
 }
 
 // siteResponse is the redacted JSON view returned by site APIs. Plaintext
@@ -252,6 +253,9 @@ func (h *Handler) applySite(s *model.Site, in *siteInput) string {
 	}
 	if in.AutoSocial != nil {
 		s.AutoSocial = *in.AutoSocial
+	}
+	if in.ImageStyle != "" {
+		s.ImageStyle = strings.TrimSpace(in.ImageStyle)
 	}
 	return ""
 }

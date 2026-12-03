@@ -60,6 +60,14 @@ func (h *Handler) LLMsTxt(c *gin.Context) {
 			b.WriteString("\n")
 		}
 
+		if topics, err := h.repos.Topics.List(site.ID); err == nil && len(topics) > 0 {
+			b.WriteString("## Topics\n\n")
+			for _, t := range topics {
+				fmt.Fprintf(&b, "- [%s](%s%s)\n", mdText(t.Title), base, model.TopicPath(t.Slug))
+			}
+			b.WriteString("\n")
+		}
+
 		if len(list) > 0 {
 			b.WriteString("## " + translate(site.Language, "latest") + "\n\n")
 			for _, a := range list {

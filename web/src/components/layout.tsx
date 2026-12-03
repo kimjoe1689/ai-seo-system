@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { FileText, Globe, KeyRound, LayoutDashboard, LogOut, Settings, Sparkles } from 'lucide-react'
+import { FileText, Globe, KeyRound, LayoutDashboard, LogOut, Rocket, Settings, Sparkles } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 const nav = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/sites', label: 'Sites', icon: Globe },
+  { to: '/blueprints', label: 'Blueprints', icon: Rocket },
   { to: '/keywords', label: 'Keywords', icon: KeyRound },
   { to: '/articles', label: 'Articles', icon: FileText },
   { to: '/settings', label: 'Settings', icon: Settings },
